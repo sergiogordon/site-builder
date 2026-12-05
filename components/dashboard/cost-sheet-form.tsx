@@ -34,7 +34,7 @@ export function CostSheetForm({ tenantId, items, laborRate, markupPct, supplier 
       <Card>
         <CardHeader>
           <CardTitle>Rates</CardTitle>
-          <CardDescription>Every estimate is computed from these numbers and the price list below. The AI picks line items and quantities from the photos. It never sees or writes a price.</CardDescription>
+          <CardDescription>Set the hourly crew rate and the markup on materials. Each estimate uses the matching items from your price list.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-[1fr_1fr_2fr]">
           <div className="space-y-1.5"><Label htmlFor="laborRate">Crew rate, $ per hour</Label><Input id="laborRate" name="laborRate" type="number" step="1" min={15} value={rate} onChange={(e) => setRate(Number(e.target.value))} /></div>
@@ -51,7 +51,7 @@ export function CostSheetForm({ tenantId, items, laborRate, markupPct, supplier 
           </div>
           <Button type="button" variant="outline" size="sm" disabled={rows.length >= COST_SHEET_MAX} title={rows.length >= COST_SHEET_MAX ? `Up to ${COST_SHEET_MAX} items` : undefined} onClick={() => setRows((p) => [...p, { key: crypto.randomUUID(), sku: "", name: "", category: "Materials", unit: "each", unitCost: 0, laborMin: 0 }])}><Plus aria-hidden /> Add item</Button>
         </div>
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Editable supplier prices, scroll horizontally on smaller screens">
           <table className="w-full min-w-[46rem] text-sm">
             <thead>
               <tr className="border-b bg-secondary/60 text-left text-xs text-muted-foreground">

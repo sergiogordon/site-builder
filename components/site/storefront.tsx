@@ -12,11 +12,12 @@ import type { PublishedSite } from "@/lib/site-data";
 import { treatmentFor, tradeProfile, type TradeProfile, type Treatment } from "@/lib/trades";
 import { cn } from "@/lib/utils";
 import { SiteMark } from "./mark";
+import { LandscapeStudio } from "./landscape-studio";
 
 /**
  * Every tenant's public site. One component tree for all businesses; the trade
  * picks a theme (fonts, palette, radius via [data-theme] in globals.css) and a
- * hero layout, and the business's own content fills it. The AI writes the copy
+ * hero layout, and the business's own content fills it. The draft supplies the copy
  * in `site.content`; it never writes layout.
  */
 type P = { site: PublishedSite; preview: boolean; treatment: Treatment; profile: TradeProfile };
@@ -41,7 +42,7 @@ function QuoteCta({ children, size = "lg", className }: { children: React.ReactN
   return <Button asChild variant="brand" size={size} className={className}><a href="#quote">{children} <ArrowUpRight aria-hidden /></a></Button>;
 }
 
-function Header({ site, treatment }: P) {
+function Header({ site, treatment, preview }: P) {
   const t = site.tenant;
   const demo = /\(demo\)/i.test(t.business_name) || t.id.startsWith("t_demo_");
   return (
@@ -49,7 +50,7 @@ function Header({ site, treatment }: P) {
       <a href="#top" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2">Skip to content</a>
       {demo && (
         <div className="bg-primary px-4 py-1.5 text-center text-xs text-primary-foreground/85">
-          <strong className="font-semibold text-primary-foreground">LocalSiteKit demo</strong> · A fictional business. Requests use sample contact details.
+          <strong className="font-semibold text-primary-foreground">CrewLanding demo</strong> · A fictional business. Use sample details for requests.
         </div>
       )}
       <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md">
@@ -63,12 +64,12 @@ function Header({ site, treatment }: P) {
           <nav aria-label="Main" className="ml-auto hidden items-center gap-6 text-sm font-medium text-muted-foreground md:flex">
             <a className="transition-colors hover:text-foreground" href="#how">How it works</a>
             <a className="transition-colors hover:text-foreground" href="#services">Services</a>
-            <a className="transition-colors hover:text-foreground" href="#about">About</a>
+            {hasDesignStudio(site, preview) ? <a className="transition-colors hover:text-foreground" href="#design-studio">Design ideas</a> : <a className="transition-colors hover:text-foreground" href="#about">About</a>}
             <a className="transition-colors hover:text-foreground" href="#faq">FAQ</a>
           </nav>
-          <div className="ml-auto flex items-center gap-2 md:ml-0">
+          <div className="ml-auto flex shrink-0 items-center gap-2 md:ml-0">
             <a href={tel(t.phone)} className="hidden items-center gap-1.5 text-sm font-medium lg:flex"><Phone className="size-4 text-brand" aria-hidden /> {t.phone}</a>
-            <QuoteCta size="default">{site.content.cta.button}</QuoteCta>
+            <QuoteCta size="default"><span className="sm:hidden">Estimate</span><span className="hidden sm:inline">{site.content.cta.button}</span></QuoteCta>
           </div>
         </div>
       </header>
@@ -76,41 +77,39 @@ function Header({ site, treatment }: P) {
   );
 }
 
-function PromiseChip({ profile }: { profile: TradeProfile }) {
-  return (
-    <a href="#quote" className="group inline-flex items-center gap-2 rounded-full border bg-card py-1 pr-3 pl-1 text-sm shadow-xs transition-colors hover:border-brand">
-      <Badge variant="brand" className="gap-1"><Timer aria-hidden /> 5 min</Badge>
-      <span className="text-muted-foreground group-hover:text-foreground">Send photos, get {profile.visual ? "a rendering and" : "an"} itemized estimate</span>
-      <ArrowRight className="size-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />
-    </a>
-  );
+const TITLES: Record<Treatment, { kicker: string; how: string; caption: string }> = {
+  landscaping: { kicker: "Landscape studio", how: "From your yard to a planting plan.", caption: "Landscape design study" },
+  plumbing: { kicker: "Residential plumbing", how: "What happens after you report a problem.", caption: "Service desk" },
+  roofing: { kicker: "Roof inspection & repair", how: "From the first damage report to a roof visit.", caption: "Roof inspection brief" },
+  electrical: { kicker: "Residential electrical", how: "Plan the visit before any work begins.", caption: "Electrical project brief" },
+  general: { kicker: "Local services", how: "From your request to a site visit.", caption: "Project brief" },
+};
+function TradeMast({ treatment, area }: { treatment: Treatment; area: string }) {
+  return <p className="trade-kicker flex flex-wrap items-center gap-x-2"><span>{TITLES[treatment].kicker}</span><span aria-hidden>/</span><span className="font-normal normal-case tracking-normal">{area}</span></p>;
 }
 
-function LandscapeHero({ site, profile }: P) {
+function LandscapeHero({ site, treatment }: P) {
   const { tenant: t, content: c } = site;
   const featured = t.featured;
   const sample = featured ?? HERO_SAMPLE;
   return (
     <section aria-labelledby="site-headline" className="relative overflow-hidden">
       <div className="grain absolute inset-0 opacity-40 [mask-image:linear-gradient(to_bottom,black,transparent_75%)]" aria-hidden />
-      <div className="relative mx-auto grid max-w-6xl gap-10 px-4 pt-12 pb-16 sm:px-6 lg:grid-cols-[1fr_1.08fr] lg:items-center lg:gap-14 lg:pt-20 lg:pb-24">
+      <div className="trade-enter relative mx-auto grid max-w-6xl gap-10 px-4 pt-12 pb-16 sm:px-6 lg:grid-cols-[1fr_1.08fr] lg:items-center lg:gap-14 lg:pt-20 lg:pb-24">
         <div>
-          <PromiseChip profile={profile} />
+          <TradeMast treatment={treatment} area={t.service_area} />
           <h1 id="site-headline" className="mt-6 font-display text-[2.7rem] leading-[1.02] font-medium tracking-[-0.02em] text-balance sm:text-6xl">{c.headline}</h1>
           <p className="mt-5 max-w-lg text-lg leading-relaxed text-muted-foreground">{c.subhead}</p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <QuoteCta>{c.cta.button}</QuoteCta>
             <Button asChild variant="ghost" size="lg"><a href="#how">See how it works <ArrowDown aria-hidden /></a></Button>
           </div>
-          <p className="mt-8 flex items-center gap-2 text-sm text-muted-foreground"><MapPin className="size-4 text-brand" aria-hidden /> {t.service_area}</p>
+          <p className="mt-7 text-sm text-muted-foreground">{t.hours}</p>
         </div>
-        <figure className="relative">
-          <div className="absolute -inset-3 -z-10 rounded-[1.75rem] bg-brand-soft/70 sm:-inset-4" aria-hidden />
+        <figure className="proof-frame">
+          <div className="folio-caption"><span>Landscape study</span><span>Fig. 01</span></div>
           <Compare before={sample.src} after={sample.after} alt="A front yard" />
-          <figcaption className="mt-3 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1.5"><PencilRuler className="size-3.5 text-brand" aria-hidden /> {featured ? "A real request from this site. Drag the handle." : "Drag the handle. Your own photos get the same treatment."}</span>
-            <span className="hidden font-mono tracking-wider uppercase sm:inline">{featured ? "AI concept · customer photo" : "Sample concept"}</span>
-          </figcaption>
+          <figcaption className="mt-2.5 text-xs leading-relaxed text-muted-foreground">{featured ? "Original photo shared with permission." : "Sample yard."} Illustrative rendering, not completed work. Drag the handle or use the arrow keys.</figcaption>
         </figure>
       </div>
     </section>
@@ -126,10 +125,7 @@ function PhotoHero({ site, profile, treatment }: P) {
         <div className="absolute inset-0 -z-10 bg-gradient-to-r from-primary via-primary/90 to-primary/25" aria-hidden />
         <div className="mx-auto max-w-6xl px-4 pt-14 pb-16 sm:px-6 lg:pt-24 lg:pb-28">
           <div className="max-w-2xl">
-            <a href="#quote" className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 py-1 pr-3 pl-1 text-sm backdrop-blur transition-colors hover:bg-white/15">
-              <span className="flex items-center gap-1 rounded-full bg-brand px-2 py-0.5 text-xs font-medium text-brand-foreground"><Timer className="size-3" aria-hidden /> 5 min</span>
-              <span className="opacity-90">Send a photo, get an itemized estimate</span>
-            </a>
+            <TradeMast treatment={treatment} area={t.service_area} />
             <h1 id="site-headline" className="mt-6 font-display text-[2.6rem] leading-[1.03] font-semibold tracking-[-0.03em] text-balance sm:text-6xl">{c.headline}</h1>
             <p className="mt-5 max-w-xl text-lg leading-relaxed opacity-85">{c.subhead}</p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -160,30 +156,30 @@ function PhotoHero({ site, profile, treatment }: P) {
   );
 }
 
-function SplitHero({ site, profile, treatment }: P) {
+function SplitHero({ site, treatment }: P) {
   const { tenant: t, content: c } = site;
   return (
     <section aria-labelledby="site-headline" className="border-b">
       <div className="mx-auto grid max-w-6xl gap-10 px-4 pt-12 pb-16 sm:px-6 lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:pt-20 lg:pb-24">
         <div>
-          <PromiseChip profile={profile} />
+          <TradeMast treatment={treatment} area={t.service_area} />
           <h1 id="site-headline" className="mt-6 font-display text-[2.6rem] leading-[1.03] font-semibold tracking-[-0.03em] text-balance sm:text-6xl">{c.headline}</h1>
           <p className="mt-5 max-w-lg text-lg leading-relaxed text-muted-foreground">{c.subhead}</p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <QuoteCta>{c.cta.button}</QuoteCta>
             <Button asChild variant="outline" size="lg"><a href={tel(t.phone)}><Phone aria-hidden /> {t.phone}</a></Button>
           </div>
-          <p className="mt-8 flex items-center gap-2 text-sm text-muted-foreground"><MapPin className="size-4 text-brand" aria-hidden /> {t.service_area}</p>
+          <p className="mt-7 text-sm text-muted-foreground">{t.hours}</p>
         </div>
         <div className="relative">
-          <div className="absolute -right-3 -bottom-3 size-full rounded-xl bg-brand" aria-hidden />
-          <div className="relative aspect-[4/3.4] overflow-hidden rounded-xl bg-primary">
+          <div className="absolute -right-3 -bottom-3 size-full rounded-sm bg-brand/70" aria-hidden />
+          <div className="relative aspect-[4/3.4] overflow-hidden rounded-sm bg-primary">
             {HERO[treatment]
               ? <Image src={HERO[treatment]!} alt="" fill preload sizes="(max-width: 1024px) 100vw, 42vw" className="object-cover" />
               : <div className="grid size-full place-items-center text-primary-foreground/80"><SiteMark treatment={treatment} className="size-24" /></div>}
-            <ul className="absolute inset-x-3 bottom-3 grid gap-1.5 rounded-lg bg-background/92 p-3 text-sm backdrop-blur">
+            <div className="absolute inset-x-3 bottom-3 bg-background/95 p-4 text-foreground backdrop-blur"><p className="folio-kicker mb-2">{TITLES[treatment].caption}</p><ul className="grid gap-1.5 text-sm">
               {c.services.slice(0, 3).map((s) => <li key={s.name} className="flex items-center gap-2 font-medium"><ServiceIcon name={s.icon} className="size-4 text-brand" />{s.name}</li>)}
-            </ul>
+            </ul></div>
           </div>
         </div>
       </div>
@@ -191,20 +187,20 @@ function SplitHero({ site, profile, treatment }: P) {
   );
 }
 
-function HowItWorks({ profile, site }: P) {
+function HowItWorks({ profile, site, treatment }: P) {
   const steps = [
     { icon: Camera, title: profile.photoAsk, body: profile.visual ? "Snap two or three photos from your phone, or a quick walk-around video. No app, no account." : "Snap a photo from your phone. No app, no account, no waiting on hold." },
     profile.visual
-      ? { icon: PencilRuler, title: "See it before we show up", body: "We redraw your own photo with the finished design, so you're choosing a yard, not a description of one." }
+      ? { icon: PencilRuler, title: "See it before we show up", body: "Compare an illustrative design with your original photo. Plant sizes and materials are confirmed on site." }
       : { icon: ScanSearch, title: "We read what you sent", body: "You get a plain-language read on what we're looking at and what it will take to put right." },
-    { icon: Receipt, title: "Get every line priced", body: `An itemized estimate, priced from today's supplier costs and ${nameOf(site.tenant)}'s crew rate. Usually in under five minutes.` },
+    { icon: Receipt, title: "Review the cost breakdown", body: `An itemized estimate, priced from today's supplier costs and ${nameOf(site.tenant)}'s crew rate. Usually in under five minutes.` },
   ];
   return (
     <section id="how" className="scroll-mt-20 border-b bg-card">
       <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:py-24">
         <div className="max-w-2xl">
           <Kicker>How it works</Kicker>
-          <h2 className="mt-3 font-display text-3xl leading-tight font-semibold tracking-tight text-balance sm:text-[2.6rem]">A real estimate while you&apos;re still thinking about it.</h2>
+          <h2 className="mt-3 font-display text-3xl leading-tight font-semibold tracking-tight text-balance sm:text-[2.6rem]">{TITLES[treatment].how}</h2>
         </div>
         <ol className="mt-10 grid gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-3">
           {steps.map((s, i) => (
@@ -226,11 +222,11 @@ function HowItWorks({ profile, site }: P) {
 function Services({ site, treatment }: P) {
   const headline = { landscaping: "Good work, season after season.", plumbing: "Choose what needs fixing.", roofing: "A clear plan for your roof.", electrical: "What needs power?", general: "The right help for your project." }[treatment];
   return (
-    <section id="services" className="scroll-mt-20">
+    <section id="services" className="trade-services scroll-mt-20">
       <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:py-24">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div><Kicker>Services</Kicker><h2 className="mt-3 font-display text-3xl leading-tight font-semibold tracking-tight sm:text-[2.6rem]">{headline}</h2></div>
-          <p className="max-w-sm text-muted-foreground">Pick one to start an estimate with it already selected.</p>
+          <p className="max-w-sm text-muted-foreground">Choose a service to begin your request.</p>
         </div>
         <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {site.content.services.map((s, i) => (
@@ -295,7 +291,7 @@ function Quote({ site, preview, treatment, profile }: P) {
           <h2 id="quote-heading" className="mt-3 font-display text-4xl leading-[1.05] font-semibold tracking-tight text-balance sm:text-5xl">{c.cta.heading}</h2>
           <p className="mt-4 max-w-md text-lg leading-relaxed opacity-80">{profile.promise}</p>
           <ul className="mt-8 space-y-3 text-[15px]">
-            {[`${profile.visual ? "A rendering of your own yard, not a stock photo" : "A plain-language read of your photos"}`, "Every line priced from current supplier costs", `${nameOf(t)} calls to confirm, never a call center`].map((line) => (
+            {[`${profile.visual ? "An illustrative design based on your yard" : "A first assessment of the job"}`, "Every line priced from current supplier costs", `${nameOf(t)} confirms the final scope with you`].map((line) => (
               <li key={line} className="flex items-start gap-3"><Check className="mt-0.5 size-5 shrink-0 text-brand" strokeWidth={2.5} aria-hidden /> <span className="opacity-90">{line}</span></li>
             ))}
           </ul>
@@ -325,7 +321,7 @@ function Faq({ site }: P) {
   return (
     <section id="faq" className="scroll-mt-20">
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-16 sm:px-6 lg:grid-cols-[0.7fr_1fr] lg:gap-16 lg:py-24">
-        <div><Kicker>Good to know</Kicker><h2 className="mt-3 font-display text-3xl leading-tight font-semibold tracking-tight sm:text-[2.6rem]">Questions, answered.</h2></div>
+        <div><Kicker>Good to know</Kicker><h2 className="mt-3 font-display text-3xl leading-tight font-semibold tracking-tight sm:text-[2.6rem]">Before you book</h2></div>
         <Accordion type="single" collapsible className="rounded-xl border bg-card px-5">
           {site.content.faq.map((f, i) => (
             <AccordionItem key={`${f.q}-${i}`} value={String(i)}>
@@ -351,24 +347,27 @@ function Footer({ site, preview, treatment }: P) {
         <a href={tel(t.phone)} className="flex items-center gap-1.5 font-medium"><Phone className="size-4 text-brand" aria-hidden /> {t.phone}</a>
         {/* Cache proof for the demo: "rendered" only changes when THIS business publishes. */}
         <small className="ml-auto font-mono text-[11px] text-muted-foreground" title="Published version and cache render time">
-          {preview ? "Draft preview" : <>Published {stamp(site.publishedAt)} · rendered {stamp(site.renderedAt)}</>}
+          {preview ? "Draft preview" : <details><summary className="cursor-pointer">Site edition</summary><span className="mt-1 block">Published {stamp(site.publishedAt)} · rendered {stamp(site.renderedAt)}</span></details>}
         </small>
       </div>
     </footer>
   );
 }
 
+const hasDesignStudio = (site: PublishedSite, preview: boolean) => !preview && site.tenant.id === "t_demo_brazos";
+
 export function Storefront({ site, preview = false }: { site: PublishedSite; preview?: boolean }) {
   const treatment = treatmentFor(site.tenant);
   const props: P = { site, preview, treatment, profile: tradeProfile(treatment) };
   return (
-    <div data-theme={treatment} className="min-h-dvh bg-background text-foreground">
+    <div data-theme={treatment} className="trade-site min-h-dvh bg-background text-foreground">
       <Header {...props} />
       <main id="top" tabIndex={-1} className="outline-none">
         {treatment === "landscaping" ? <LandscapeHero {...props} /> : treatment === "plumbing" ? <PhotoHero {...props} /> : <SplitHero {...props} />}
         <HowItWorks {...props} />
         <Services {...props} />
         <About {...props} />
+        {hasDesignStudio(site, preview) && <LandscapeStudio />}
         <Quote {...props} />
         <Faq {...props} />
       </main>

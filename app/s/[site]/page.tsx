@@ -1,3 +1,4 @@
+import { PageSkeleton } from "@/components/skeleton";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -15,7 +16,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default function TenantPage({ params }: Props) {
   return (
-    <Suspense fallback={<div className="min-h-dvh animate-pulse bg-panel" />}>
+    <Suspense fallback={<PageSkeleton label="Loading business site" />}>
       <TenantSite params={params} />
     </Suspense>
   );

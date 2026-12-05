@@ -75,7 +75,7 @@ const serviceDetails: Record<Exclude<QuoteTreatment, "general">, {
   ],
   electrical: [
     { match: /panel|breaker/i, Icon: Zap, description: "Review the electrical panel and the scope of an upgrade." },
-    { match: /charger|ev/i, Icon: Zap, description: "Plan a home EV charging installation." },
+    { match: /charger|\bev\b/i, Icon: Zap, description: "Plan a home EV charging installation." },
     { match: /light|fan|fixture/i, Icon: Flame, description: "Plan lighting, fan, or fixture work." },
     { match: /outage|troubleshoot/i, Icon: Wrench, description: "Request help diagnosing an electrical issue." },
   ],

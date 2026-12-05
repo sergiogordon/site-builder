@@ -1,3 +1,4 @@
+import { WorkHeading } from "@/components/work-heading";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/components/skeleton";
 import { ExternalLink } from "lucide-react";
@@ -28,7 +29,7 @@ async function ContentPageContent({ params, searchParams }: { params: Promise<{ 
   const content = (current?.content_json ?? null) as SiteContent | null;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4"><WorkHeading title="Site content">Edit the words on the page, check the preview, then publish when it’s ready.</WorkHeading>
       {sp.saved === "published" && (
         <p role="status" className="rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
           Published. Only this business&apos;s site was refreshed{sp.routing === "synced" ? "; routing updated in Global Config" : ""}.
@@ -36,12 +37,12 @@ async function ContentPageContent({ params, searchParams }: { params: Promise<{ 
       )}
       {sp.drafted === "ai" && draft && (
         <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-          AI drafted this from your answers{draft.source.startsWith("ai:") && draft.source.length > 3 ? ` (${draft.source.slice(3)} via AI Gateway)` : ""}. Read it through, fix anything that isn't right, then publish.
+          Your first draft is ready. Check names, services and claims before publishing.
         </p>
       )}
       {sp.drafted === "template" && (
         <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          The AI model didn't answer in time, so this is the template draft built from your answers. You can edit it or try the AI again.
+          This draft uses the standard template. Edit it here or request a new draft.
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -54,7 +55,7 @@ async function ContentPageContent({ params, searchParams }: { params: Promise<{ 
           <Link href={`/preview/${t.id}`} target="_blank" className="btn-ghost py-2"><ExternalLink className="size-4" aria-hidden /> Preview</Link>
         </div>
       </div>
-      {content ? <ContentEditor tenantId={t.id} content={content} hasDraft={Boolean(draft)} /> : <p className="card p-6 text-sm text-muted-foreground">No content yet.</p>}
+      {content ? <ContentEditor tenantId={t.id} content={content} hasDraft={Boolean(draft)} /> : <p className="card p-6 text-sm text-muted-foreground">No draft yet. Choose “Create a fresh draft” to start from the business brief.</p>}
     </div>
   );
 }

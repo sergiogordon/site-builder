@@ -1,3 +1,4 @@
+import { WorkHeading } from "@/components/work-heading";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { PageSkeleton } from "@/components/skeleton";
@@ -23,7 +24,7 @@ async function Costs({ params, searchParams }: Props) {
   const t = (await tenantForSession(id, s))!;
   const sheet = await costSheetFor(t);
   return (
-    <div className="space-y-4">
+    <div className="space-y-4"><WorkHeading title="Cost sheet">Set the prices behind new estimates. Previously issued estimates keep their original amounts.</WorkHeading>
       {sp.saved && (
         <Alert variant="ok">
           <AlertTitle>{sp.saved === "reset" ? "Starter list restored." : "Cost sheet saved."}</AlertTitle>

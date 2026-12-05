@@ -7,7 +7,6 @@ import { SiteMark } from "@/components/site/mark";
 import { Skeleton } from "@/components/ui/skeleton";
 import { estimateViewFor } from "@/lib/estimate/store";
 import { logEventOnce } from "@/lib/leads";
-import { realContactAllowed } from "@/lib/demo";
 import type { Treatment } from "@/lib/trades";
 
 export const metadata: Metadata = { title: "Your estimate", robots: { index: false } };
@@ -21,7 +20,7 @@ type Props = { params: Promise<{ token: string }> };
  */
 export default function EstimatePage({ params }: Props) {
   return (
-    <Suspense fallback={<div className="mx-auto max-w-2xl space-y-4 px-6 pt-24"><Skeleton className="h-12 w-3/4" /><Skeleton className="h-64" /></div>}>
+    <Suspense fallback={<div aria-busy="true" role="status" className="mx-auto max-w-2xl space-y-4 px-6 pt-24"><span className="sr-only">Loading estimate</span><Skeleton className="h-12 w-3/4" /><Skeleton className="h-64" /></div>}>
       <Estimate params={params} />
     </Suspense>
   );
@@ -46,7 +45,7 @@ async function Estimate({ params }: Props) {
           <span className="hidden text-sm text-muted-foreground sm:block">{view.customer.service ?? "Estimate"} · requested {new Date(view.createdAt).toLocaleString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit", month: "short", day: "numeric" })}</span>
         </div>
       </header>
-      <EstimateLive initial={view} demo={!realContactAllowed()} />
+      <main id="content"><EstimateLive initial={view} /></main>
     </div>
   );
 }

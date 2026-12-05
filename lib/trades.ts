@@ -51,7 +51,7 @@ const PROFILES: Record<Treatment, TradeProfile> = {
   roofing: {
     treatment: "roofing", visual: false, noun: "roof",
     photoAsk: "Show us the roof",
-    photoHint: "Photos from the ground of each side, plus any stains on the ceiling inside.",
+    photoHint: "Stay on the ground. Photograph visible damage from a safe spot, plus any ceiling stains inside.",
     promise: "A first read on the damage and an itemized estimate, usually in under five minutes.",
     detailPlaceholder: "Hail last week. A few shingles are missing on the back slope and there's a water stain in the hallway.",
     estimateTitle: "What we see and your estimate",
@@ -60,7 +60,7 @@ const PROFILES: Record<Treatment, TradeProfile> = {
   electrical: {
     treatment: "electrical", visual: false, noun: "project",
     photoAsk: "Show us the panel or the spot",
-    photoHint: "A photo of your electrical panel with the door open, and where the new work goes.",
+    photoHint: "Photograph the closed panel, its exterior label and the work area. Do not open covers or touch wiring.",
     promise: "A read on your setup and an itemized estimate, usually in under five minutes.",
     detailPlaceholder: "I'd like a Level 2 EV charger in the garage. The panel is on the opposite wall, about 25 feet away.",
     estimateTitle: "What we see and your estimate",

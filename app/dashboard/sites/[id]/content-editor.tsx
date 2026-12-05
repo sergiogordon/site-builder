@@ -15,9 +15,9 @@ function Field({ label, name, value, max, rows, hint }: { label: string; name: s
         <span className={`text-xs tabular-nums ${v.length > max ? "text-red-600" : "text-muted-foreground"}`}>{v.length}/{max}</span>
       </div>
       {rows ? (
-        <textarea id={name} name={name} rows={rows} value={v} onChange={(e) => setV(e.target.value)} className="input" />
+        <textarea id={name} name={name} maxLength={max} rows={rows} value={v} onChange={(e) => setV(e.target.value)} className="input" />
       ) : (
-        <input id={name} name={name} value={v} onChange={(e) => setV(e.target.value)} className="input" />
+        <input id={name} name={name} maxLength={max} value={v} onChange={(e) => setV(e.target.value)} className="input" />
       )}
       {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
     </div>
@@ -27,7 +27,7 @@ function Field({ label, name, value, max, rows, hint }: { label: string; name: s
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="card space-y-4 p-5 sm:p-6">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{title}</h2>
+      <h2 className="border-b pb-3 text-lg font-semibold tracking-tight">{title}</h2>
       {children}
     </section>
   );
@@ -40,7 +40,7 @@ export function ContentEditor({ tenantId, content, hasDraft }: { tenantId: strin
 
   return (
     <form action={action} className="space-y-4 pb-24">
-      <Section title="Hero">
+      <Section title="Opening section">
         <Field label="Headline" name="headline" value={content.headline} max={80} />
         <Field label="Subhead" name="subhead" value={content.subhead} max={220} rows={2} />
         <div className="grid gap-3 sm:grid-cols-2">
@@ -105,7 +105,7 @@ export function ContentEditor({ tenantId, content, hasDraft }: { tenantId: strin
         )}
       </Section>
 
-      <Section title="Quote call to action">
+      <Section title="Estimate invitation">
         <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
           <Field label="Heading" name="cta.heading" value={content.cta.heading} max={60} />
           <Field label="Button" name="cta.button" value={content.cta.button} max={28} />
@@ -118,7 +118,7 @@ export function ContentEditor({ tenantId, content, hasDraft }: { tenantId: strin
         <Field label="Description" name="seo.description" value={content.seo.description} max={160} rows={2} />
       </Section>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 backdrop-blur">
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:px-6">
           <div className="min-w-0 flex-1"><FormMessage state={state} />{!state && <p className="text-sm text-muted-foreground">{hasDraft ? "Unpublished changes" : "Edit anything, then publish."}</p>}</div>
           <div className="flex gap-2">

@@ -2,6 +2,7 @@ import { query } from "./db";
 import { crmConfigured, drillActive } from "./crm";
 import type { LeadEvent, QuoteRow } from "./leads";
 import type { Session, TenantRow } from "./auth";
+import { previewFeaturePair, type FeaturePair } from "./feature-permission";
 import { parseFeatured } from "./featured";
 
 export type LeadCard = {
@@ -18,6 +19,7 @@ export type LeadCard = {
   acceptedAt: string | null;
   token: string | null;
   runId: string | null;
+  featurePair: FeaturePair | null;
   photos: string[];
   renders: string[];
   range: { low: number; high: number } | null;
@@ -33,7 +35,7 @@ export async function leadFeed(t: TenantRow, session: Session): Promise<LeadFeed
   const ids = quotes.map((q) => q.id);
   const [events, media, ests, drill] = await Promise.all([
     ids.length ? query<LeadEvent>("select * from lead_events where quote_id = any($1::text[]) order by at, id", [ids]) : [],
-    ids.length ? query<{ quote_id: string; kind: string; url: string }>("select quote_id, kind, url from media where quote_id = any($1::text[]) order by sort, created_at", [ids]) : [],
+    ids.length ? query<{ id: string; quote_id: string; kind: string; url: string; sort: number }>("select id, quote_id, kind, url, sort from media where tenant_id = $2 and quote_id = any($1::text[]) and url is not null order by sort, created_at, id", [ids, t.id]) : [],
     ids.length ? query<{ quote_id: string; pricing: { low: number; high: number } | string | null; source: string | null }>("select quote_id, pricing, source from estimates where quote_id = any($1::text[])", [ids]) : [],
     drillActive(session.orgId),
   ]);
@@ -52,6 +54,7 @@ export async function leadFeed(t: TenantRow, session: Session): Promise<LeadFeed
         status: q.status, crmStatus: q.crm_status, estimateStatus: q.estimate_status ?? "none",
         createdAt: iso(q.created_at)!, sentAt: iso(q.estimate_sent_at), acceptedAt: iso(q.accepted_at),
         token: q.token, runId: q.workflow_run_id,
+        featurePair: previewFeaturePair(media.filter((m) => m.quote_id === q.id)),
         photos: media.filter((m) => m.quote_id === q.id && m.kind === "photo").map((m) => m.url),
         renders: media.filter((m) => m.quote_id === q.id && m.kind === "render").map((m) => m.url),
         range: pricing?.lines ? { low: pricing.low, high: pricing.high } : null,

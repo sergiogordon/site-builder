@@ -1,3 +1,4 @@
+import { WorkHeading } from "@/components/work-heading";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { PageSkeleton } from "@/components/skeleton";
@@ -23,9 +24,9 @@ async function LeadsPageContent({ params }: { params: Promise<{ id: string }> })
   const live = await one("select 1 from site_versions where tenant_id = $1 and status = 'published'", [t.id]);
   return (
     <div className="space-y-4">
-      <p className="max-w-3xl text-sm text-muted-foreground">
-        Each lead is one durable Vercel Workflow run. Three things happen side by side and none blocks the others: the customer&apos;s estimate, the sync to the agency&apos;s CRM, and the wait for a person to call back. This view updates live.
-      </p>
+      <WorkHeading title="Lead activity">
+        See which estimates are ready, which requests reached the CRM and who still needs a callback.
+      </WorkHeading>
       <LeadsLive tenantId={t.id} initial={await leadFeed(t, s)} siteHref={live ? siteUrl(t.slug) : null} />
     </div>
   );

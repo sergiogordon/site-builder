@@ -3,12 +3,13 @@
 import { useEffect, useState, useTransition } from "react";
 import {
   AlertTriangle, ArrowUpRight, BellRing, CalendarCheck, Camera, Check, ChevronDown, CircleDashed, CloudOff, Database, Inbox, Loader2,
-  PencilRuler, PhoneCall, Receipt, RefreshCw, ScanSearch, Send, ShieldCheck, Sparkles, Timer, UserRound, Workflow, Zap,
+  PencilRuler, PhoneCall, Receipt, RefreshCw, ScanSearch, Send, ShieldCheck, Images, Timer, UserRound, Workflow, Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tooltip } from "@/components/ui/tooltip";
 import { featureLead, markContacted, startCrmDrill } from "@/lib/actions";
 import { EVENT_LABELS } from "@/lib/lead-labels";
@@ -138,7 +139,46 @@ function Lane({ title, icon: Icon, nodes }: { title: string; icon: typeof Check;
   );
 }
 
-function Lead({ l, feed, left }: { l: LeadCard; feed: LeadFeed; left: (at: string, s: number) => number }) {
+function FeaturePermission({ id, pair, reload }: { id: string; pair: NonNullable<LeadCard["featurePair"]>; reload: () => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const [busy, start] = useTransition();
+  const [error, setError] = useState("");
+  function toggle(next: boolean) { if (busy) return; setOpen(next); setConfirmed(false); setError(""); }
+  return (
+    <Dialog open={open} onOpenChange={toggle}>
+      <DialogTrigger asChild><Button variant="outline" size="sm"><Images aria-hidden /> Feature on site</Button></DialogTrigger>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Publish this photo pair?</DialogTitle>
+          <DialogDescription>Anyone can see both images on the public business site. For the demo landscaper, they also appear on the public proposal. This replaces the current featured pair.</DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-2 gap-3">
+          {[[pair.src, "Original photo"], [pair.after, "Illustrative rendering"]].map(([url, label]) => (
+            <figure key={label} className="min-w-0"><img src={url} alt={label} className="aspect-[4/3] w-full rounded-md border object-contain bg-muted" /><figcaption className="mt-1.5 text-xs text-muted-foreground">{label}</figcaption></figure>
+          ))}
+        </div>
+        <label className="flex cursor-pointer items-start gap-3 rounded-md border bg-muted/40 p-3.5 text-sm leading-relaxed">
+          <input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} disabled={busy} className="mt-1 size-4 shrink-0 accent-primary" />
+          I have permission from the rights holder to publish both of these images on the public pages described above.
+        </label>
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => toggle(false)} disabled={busy}>Cancel</Button>
+          <Button type="button" disabled={!confirmed || busy} onClick={() => start(async () => {
+            if (!confirmed) return;
+            try {
+              const r = await featureLead(id, true, {confirmed: true, photoId: pair.photoId, renderId: pair.renderId});
+              if (r?.error) { setError(r.error); return; }
+              setOpen(false); setConfirmed(false); toast.success("Photo pair published"); await reload();
+            } catch { setError("Could not publish this pair. Please try again."); }
+          })}>{busy && <Loader2 className="animate-spin" aria-hidden />} Publish photo pair</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Lead({ l, feed, left, reload }: { reload: () => Promise<void>; l: LeadCard; feed: LeadFeed; left: (at: string, s: number) => number }) {
   const [pending, start] = useTransition();
   const [featuring, startFeature] = useTransition();
   const [open, setOpen] = useState(false);
@@ -149,7 +189,7 @@ function Lead({ l, feed, left }: { l: LeadCard; feed: LeadFeed; left: (at: strin
     <Card id={l.id} className="scroll-mt-24 gap-0 overflow-hidden py-0">
       <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start">
         {(l.renders[0] ?? l.photos[0]) && (
-          <a href={l.token ? `/e/${l.token}` : undefined} target="_blank" rel="noreferrer" className="relative block size-20 shrink-0 overflow-hidden rounded-lg ring-1 ring-border">
+          <a href={l.token ? `/e/${l.token}` : undefined} target="_blank" rel="noreferrer" aria-label={`Open estimate for ${l.name}`} className="relative block size-20 shrink-0 overflow-hidden rounded-lg ring-1 ring-border">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={l.renders[0] ?? l.photos[0]} alt="" className="size-full object-cover" />
             {l.renders[0] && <span className="absolute inset-x-0 bottom-0 bg-black/60 py-0.5 text-center text-[9px] font-medium tracking-wide text-white uppercase">Concept</span>}
@@ -167,18 +207,12 @@ function Lead({ l, feed, left }: { l: LeadCard; feed: LeadFeed; left: (at: strin
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
           {l.token && <Button asChild variant="outline" size="sm"><a href={`/e/${l.token}`} target="_blank" rel="noreferrer">Customer view <ArrowUpRight aria-hidden /></a></Button>}
-          {l.renders.length > 0 && (
-            <Tooltip content={featured ? "Go back to the sample photo on the site" : "Show this photo and its rendering in the site's hero slider. Only feature photos you have permission to show."}>
-              <Button
-                variant={featured ? "secondary" : "outline"} size="sm" disabled={featuring} aria-pressed={featured}
-                onClick={() => startFeature(async () => {
-                  const r = await featureLead(l.id, !featured);
-                  if (r?.error) toast.error(r.error); else toast(featured ? "Back to the sample photo" : "Featured on the site");
-                })}
-              >
-                {featuring ? <Loader2 className="animate-spin" aria-hidden /> : <Sparkles aria-hidden />} {featured ? "Featured" : "Feature on site"}
-              </Button>
-            </Tooltip>
+          {(featured || l.featurePair) && (
+            featured ? <Button variant="secondary" size="sm" disabled={featuring} onClick={() => startFeature(async () => {
+              try { const r = await featureLead(l.id, false); if (r?.error) toast.error(r.error); else { toast.success("Photos removed from public display"); await reload(); } }
+              catch { toast.error("Could not remove the photos. Please try again."); }
+            })}>{featuring ? <Loader2 className="animate-spin" aria-hidden /> : <Images aria-hidden />} Remove from site</Button>
+            : l.featurePair && <FeaturePermission key={l.featurePair.photoId + ":" + l.featurePair.renderId} id={l.id} pair={l.featurePair} reload={reload} />
           )}
           {l.status !== "contacted" && (
             <Button size="sm" disabled={pending} onClick={() => start(() => markContacted(l.id))}>
@@ -234,8 +268,8 @@ export function LeadsLive({ tenantId, initial, siteHref }: { tenantId: string; i
               </>
             ) : (
               <>
-                <p className="font-semibold">Agency CRM {feed.crm ? <span className="font-normal text-muted-foreground">· external system on Cloudflare Workers · accepting leads</span> : <span className="font-normal text-muted-foreground">· not configured in this environment</span>}</p>
-                <p className="text-muted-foreground">Break it on purpose: the drill makes the CRM answer 503 for this workspace only, for 45 seconds.</p>
+                <p className="font-semibold">Agency CRM {feed.crm ? <span className="font-normal text-muted-foreground">· connected</span> : <span className="font-normal text-muted-foreground">· not configured in this environment</span>}</p>
+                <p className="text-muted-foreground">Test delivery during an outage. The CRM pauses for 45 seconds in this workspace only.</p>
               </>
             )}
           </div>
@@ -259,11 +293,11 @@ export function LeadsLive({ tenantId, initial, siteHref }: { tenantId: string; i
         <Card className="items-center gap-2 px-6 py-14 text-center">
           <CircleDashed className="size-8 text-muted-foreground" aria-hidden />
           <p className="font-medium">No leads yet</p>
-          <p className="max-w-sm text-sm text-muted-foreground">Open the live site, request an estimate with the sample photos, and watch every step of its run appear here as it happens.</p>
+          <p className="max-w-sm text-sm text-muted-foreground">Requests from the published site will appear here with their estimate, delivery status and callback history.</p>
           {siteHref && <Button asChild className="mt-2"><a href={`${siteHref}#quote`} target="_blank" rel="noreferrer">Request an estimate <ArrowUpRight aria-hidden /></a></Button>}
         </Card>
       ) : (
-        <ul className="space-y-4">{feed.leads.map((l) => <li key={l.id}><Lead l={l} feed={feed} left={left} /></li>)}</ul>
+        <ul className="space-y-4">{feed.leads.map((l) => <li key={l.id}><Lead l={l} feed={feed} left={left} reload={refresh} /></li>)}</ul>
       )}
     </div>
   );

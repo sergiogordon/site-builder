@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useObject } from "@ai-sdk/react";
-import { ArrowRight, Check, Construction, Droplets, Leaf, Loader2, ShieldCheck, Sparkles, Zap } from "lucide-react";
+import { ArrowRight, Check, Construction, Droplets, Leaf, Loader2, ShieldCheck, PenLine, Zap } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -94,9 +94,9 @@ export function NewSiteForm() {
         <Card className="gap-3 border-brand/30 bg-brand-soft/40 py-4">
           <CardHeader className="px-4">
             <CardTitle className="text-sm">Start from an example brief</CardTitle>
-            <CardDescription>Every business here is fictional. Load one, change anything, or type your own.</CardDescription>
+            <CardDescription>Choose a fictional business to fill the brief, or write your own below.</CardDescription>
           </CardHeader>
-          <CardContent className="grid grid-cols-2 gap-2 px-4">
+          <CardContent className="grid gap-2 px-4 min-[430px]:grid-cols-2">
             {EXAMPLES.map((ex, i) => (
               <button key={ex.label} type="button" disabled={busy} aria-pressed={example === i}
                 onClick={() => { setA({ ...EMPTY, ...ex.data }); setExample(i); }}
@@ -122,7 +122,7 @@ export function NewSiteForm() {
         </Card>
 
         <Card>
-          <CardHeader><CardTitle>What the copy should say</CardTitle><CardDescription>The AI writes only from these two answers. It is told not to invent licenses, prices or guarantees.</CardDescription></CardHeader>
+          <CardHeader><CardTitle>Services and approach</CardTitle><CardDescription>List work the crew actually offers and details a customer should know. Check claims before publishing.</CardDescription></CardHeader>
           <CardContent className="grid gap-4">
             <Field label="Top services, comma separated" id="services"><Textarea id="services" required rows={2} maxLength={300} value={a.services} onChange={set("services")} placeholder="Weekly mowing, flower beds, irrigation repair, tree trimming" disabled={busy} /></Field>
             <Field label="What makes you different?" id="difference"><Textarea id="difference" required rows={3} maxLength={300} value={a.difference} onChange={set("difference")} placeholder="Same crew every visit. Texts the day before. Owner walks every job." disabled={busy} /></Field>
@@ -130,7 +130,7 @@ export function NewSiteForm() {
         </Card>
 
         <Card>
-          <CardHeader><CardTitle>Facts the AI never writes</CardTitle><CardDescription>Phone and hours go on the site exactly as typed.</CardDescription></CardHeader>
+          <CardHeader><CardTitle>Contact details</CardTitle><CardDescription>Phone and hours go on the site exactly as typed.</CardDescription></CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <Field label="Phone" id="phone"><Input id="phone" required type="tel" autoComplete="off" value={a.phone} onChange={set("phone")} placeholder="(254) 555-0123" disabled={busy} /></Field>
             <Field label="Hours" id="hours"><Input id="hours" maxLength={60} value={a.hours} onChange={set("hours")} placeholder="Mon–Sat, 7am–6pm" disabled={busy} /></Field>
@@ -151,7 +151,7 @@ export function NewSiteForm() {
         {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
         <div className="flex flex-wrap items-center gap-4">
           <Button type="submit" size="lg" disabled={busy}>
-            {busy ? <><Loader2 className="animate-spin" aria-hidden /> {phase === "creating" ? "Setting up…" : phase === "writing" ? "Writing your site…" : "Opening the editor…"}</> : <><Sparkles aria-hidden /> Draft my site <ArrowRight aria-hidden /></>}
+            {busy ? <><Loader2 className="animate-spin" aria-hidden /> {phase === "creating" ? "Setting up…" : phase === "writing" ? "Writing your site…" : "Opening the editor…"}</> : <><PenLine aria-hidden /> Draft my site <ArrowRight aria-hidden /></>}
           </Button>
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><ShieldCheck className="size-4 text-brand" aria-hidden /> Nothing goes live until you publish it.</p>
         </div>
@@ -176,7 +176,7 @@ function DraftPreview({ a, object: o, writing, busy, treatment }: { a: Answers; 
     <div className="lg:sticky lg:top-20">
       <div className="mb-2 flex items-center justify-between">
         <p className="font-mono text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">Live preview</p>
-        {writing ? <Badge variant="brand" className="gap-1.5"><span className="size-1.5 animate-pulse rounded-full bg-current" /> Streaming from AI Gateway</Badge> : <Badge variant="muted">{o ? "Draft written" : "Waiting for your answers"}</Badge>}
+        {writing ? <Badge variant="brand" className="gap-1.5"><span className="size-1.5 animate-pulse rounded-full bg-current" /> Writing draft</Badge> : <Badge variant="muted">{o ? "Draft written" : "Waiting for your answers"}</Badge>}
       </div>
       <div data-theme={treatment} className="overflow-hidden rounded-xl border bg-background text-foreground shadow-lg shadow-black/5">
         <div className="flex items-center gap-2 border-b bg-card px-4 py-2.5">
@@ -215,7 +215,7 @@ function DraftPreview({ a, object: o, writing, busy, treatment }: { a: Answers; 
           ) : null}
         </div>
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">The model fills a typed schema (headline, services, FAQ…) and each field shows up here the moment it is written. The page design comes from the trade, not from the model.</p>
+      <p className="mt-2 text-xs text-muted-foreground">This preview is private. The editor opens when the first draft is ready.</p>
     </div>
   );
 }

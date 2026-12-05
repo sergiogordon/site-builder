@@ -12,6 +12,7 @@ import { aiBudgetLeft, draftSite, saveDraft } from "./ai";
 import { slugify, RESERVED_SLUGS } from "./hosts";
 import { syncRouting } from "./routing";
 import { logEvent } from "./leads";
+import { changeLeadFeature, type FeaturePermission } from "./feature-permission";
 import { contactedToken } from "./tokens";
 import { siteKeyTag, tenantTag } from "./site-data";
 import { attachDomain, detachDomain, normalizeHost } from "./domains";
@@ -267,32 +268,12 @@ export async function markContacted(quoteId: string) {
   refresh();
 }
 
-/**
- * Makes a real lead's photo and its rendering the hero slider of the business's
- * site (and, for the demo landscaper, the presentation page). Pass on=false to
- * go back to the sample pair. Uses the first rendering and the photo it was
- * drawn from.
- */
-export async function featureLead(quoteId: string, on: boolean): Promise<{ error?: string } | void> {
+/** Update the public photo pair only after an authenticated, pair-specific attestation. */
+export async function featureLead(quoteId: string, on: boolean, permission?: FeaturePermission): Promise<{ error?: string } | void> {
   const session = await requireSession();
-  const q = await one<{ id: string; tenant_id: string }>(
-    "select q.id, q.tenant_id from quote_requests q join tenants t on t.id = q.tenant_id where q.id = $1 and t.org_id = $2",
-    [quoteId, session.orgId],
-  );
-  if (!q) return { error: "Lead not found" };
-  if (!on) {
-    await query("update tenants set featured = null where id = $1 and featured->>'quoteId' = $2", [q.tenant_id, q.id]);
-  } else {
-    const media = await query<{ kind: string; url: string | null; sort: number }>(
-      "select kind, url, sort from media where quote_id = $1 and kind in ('photo','render') order by sort, created_at", [q.id]);
-    const render = media.find((m) => m.kind === "render" && m.url);
-    const photo = render && media.find((m) => m.kind === "photo" && m.url && Number(m.sort) === Number(render.sort));
-    if (!render || !photo) return { error: "This lead has no rendering to feature yet" };
-    const featured = { quoteId: q.id, src: photo.url, after: render.url, at: new Date().toISOString() };
-    await query("update tenants set featured = $2::jsonb where id = $1", [q.tenant_id, JSON.stringify(featured)]);
-    await logEvent(q.id, "featured", "Shown in the site's hero slider");
-  }
-  updateTag(tenantTag(q.tenant_id));
+  const result = await changeLeadFeature(query, session, quoteId, on, permission);
+  if ("error" in result) return { error: result.error };
+  updateTag(tenantTag(result.tenantId));
   refresh();
 }
 

@@ -17,30 +17,38 @@ export async function saveMedia(input: {
   contentType: string;
   label?: string | null;
   sort?: number;
-  /** Stable id so a retried workflow step overwrites its own file instead of adding a second one. */
+  /** Stable id so a retried workflow step reuses the original immutable result. */
   id?: string;
 }): Promise<SavedMedia> {
   const id = input.id ?? newId("m");
   const ext = EXT[input.contentType] ?? "bin";
+  if (input.id) {
+    const existing = await one<SavedMedia>("select id, url from media where id = $1 and tenant_id = $2 and quote_id is not distinct from $3 and kind = $4", [id, input.tenantId, input.quoteId ?? null, input.kind]);
+    if (existing) return existing;
+  }
   let url: string | null = null;
   let data: string | null = null;
   if (process.env.BLOB_READ_WRITE_TOKEN) {
     const { put } = await import("@vercel/blob");
     const blob = await put(`leads/${input.tenantId}/${id}.${ext}`, Buffer.from(input.bytes), {
-      access: "public", contentType: input.contentType, addRandomSuffix: false, allowOverwrite: true,
+      access: "public", contentType: input.contentType, addRandomSuffix: true, allowOverwrite: false,
     });
     url = blob.url;
   } else {
     data = Buffer.from(input.bytes).toString("base64");
     url = `/api/media/${id}`;
   }
-  await query(
+  const inserted = await query<SavedMedia>(
     `insert into media (id, tenant_id, quote_id, kind, url, content_type, data, label, bytes, sort)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-     on conflict (id) do update set url = excluded.url, data = excluded.data, content_type = excluded.content_type, label = excluded.label, bytes = excluded.bytes`,
+     on conflict (id) do nothing returning id, url`,
     [id, input.tenantId, input.quoteId ?? null, input.kind, url, input.contentType, data, input.label ?? null, input.bytes.byteLength, input.sort ?? 0],
   );
-  return { id, url };
+  if (inserted[0]) return inserted[0];
+  // Two retries can race. Only the winning row is ever referenced/shown.
+  const winner = await one<SavedMedia>("select id, url from media where id = $1 and tenant_id = $2 and quote_id is not distinct from $3 and kind = $4", [id, input.tenantId, input.quoteId ?? null, input.kind]);
+  if (!winner) throw new Error("Media identity conflict.");
+  return winner;
 }
 
 /** Bytes for a stored photo, wherever it lives. Used to hand photos to the models. */

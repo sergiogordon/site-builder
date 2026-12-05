@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/components/skeleton";
 import { notFound } from "next/navigation";
@@ -29,7 +30,7 @@ async function SiteLayoutContent({ children, params }: Props) {
     <div>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="truncate text-2xl font-semibold tracking-tight">{t.business_name}</h1>
+          <Link className="work-label mb-2 inline-block hover:underline" href="/dashboard">Workspace / Sites</Link><h1 className="work-heading break-words">{t.business_name}</h1>
           <p className="truncate text-sm text-muted-foreground">{t.trade} · {t.service_area}</p>
         </div>
         {live ? (

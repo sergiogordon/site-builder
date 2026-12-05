@@ -6,7 +6,7 @@ import { query } from "@/lib/db";
 import { ago } from "@/components/badges";
 import { AutoRefresh } from "@/components/auto-refresh";
 
-export const metadata = { title: "Owner inbox · LocalSiteKit" };
+export const metadata = { title: "Owner inbox · CrewLanding" };
 
 export default function InboxPage() {
   return (
@@ -27,11 +27,12 @@ async function InboxPageContent() {
     <div className="space-y-4">
       <AutoRefresh ms={5000} />
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Owner inbox</h1>
-        <p className="text-sm text-muted-foreground">What business owners receive from the follow-up workflow. With an email provider key set, the same messages also go out by email.</p>
+        <p className="work-label mb-2">Workspace / Messages</p>
+        <h1 className="work-heading">Owner inbox</h1>
+        <p className="text-sm text-muted-foreground">New lead notices and callback reminders from your sites. Each message records how it was delivered.</p>
       </div>
       {msgs.length === 0 ? (
-        <p className="card px-6 py-12 text-center text-sm text-muted-foreground">Nothing yet. Notifications appear here when a quote request comes in.</p>
+        <p className="card px-6 py-12 text-center text-sm text-muted-foreground">Your inbox is clear. The next quote request or overdue callback will appear here.</p>
       ) : (
         <ul className="card divide-y divide-line">
           {msgs.map((m) => (
@@ -43,7 +44,7 @@ async function InboxPageContent() {
               <p className="mt-0.5 text-xs text-muted-foreground">
                 To {m.business_name} · {m.kind === "overdue_nudge" ? "Reminder" : "New lead"} · {m.delivered_via === "email" ? "email + inbox" : "in-app inbox"}
               </p>
-              <pre className="mt-3 whitespace-pre-wrap font-sans text-sm text-foreground/80">{m.body}</pre>
+              <pre className="mt-3 whitespace-pre-wrap break-words font-sans text-sm text-foreground/80">{m.body}</pre>
             </li>
           ))}
         </ul>

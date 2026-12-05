@@ -1,6 +1,6 @@
 # Walkthrough
 
-How LocalSiteKit is put together, where things live, and why. The customer-facing version of this story is the presentation page at the app's root (`app/page.tsx`).
+How CrewLanding is put together, where things live, and why. The customer-facing version of this story is the presentation page at the app's root (`app/page.tsx`).
 
 ## 1. Customer, problem, current stack
 

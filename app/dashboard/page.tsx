@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { PageSkeleton } from "@/components/skeleton";
 import Link from "next/link";
 import { connection } from "next/server";
-import { ArrowUpRight, Bot, Clock, Inbox, Sparkles } from "lucide-react";
+import { ArrowUpRight, ShieldCheck, Clock, Inbox, NotebookPen } from "lucide-react";
 import { requireSession, type TenantRow } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { siteUrl } from "@/lib/hosts";
@@ -43,7 +43,7 @@ async function DashboardHomeContent() {
          (select round((percentile_cont(0.5) within group (order by extract(epoch from (q.contacted_at - q.created_at))/60))::numeric, 1)::float
             from quote_requests q join tenants t on t.id=q.tenant_id where t.org_id=$1 and q.contacted_at is not null) as median_min,
          (select count(*)::int from bot_blocks b join tenants t on t.id=b.tenant_id where t.org_id=$1) as bots,
-         (select count(*)::int from ai_generations where org_id=$1) as ai`,
+         (select count(*)::int from ai_generations where org_id=$1 and feature='draft' and ok and not used_fallback_template) as ai`,
       [s.orgId],
     ),
   ]);
@@ -54,23 +54,23 @@ async function DashboardHomeContent() {
       <AutoRefresh ms={8000} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Sites</h1>
+          <p className="work-label mb-2">Agency workspace</p><h1 className="work-heading">Your sites</h1>
           <p className="text-sm text-muted-foreground">{s.orgName}</p>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="work-stats grid grid-cols-2 lg:grid-cols-4">
         <Stat icon={<Inbox className="size-4" />} label="Leads followed up" value={`${st?.followed ?? 0} / ${st?.total ?? 0}`} />
         <Stat icon={<Clock className="size-4" />} label="Median time to call back" value={st?.median_min != null ? `${st.median_min} min` : "n/a"} />
-        <Stat icon={<Bot className="size-4" />} label="Spam blocked" value={String(st?.bots ?? 0)} />
-        <Stat icon={<Sparkles className="size-4" />} label="AI drafts" value={String(st?.ai ?? 0)} />
+        <Stat icon={<ShieldCheck className="size-4" />} label="Spam blocked" value={String(st?.bots ?? 0)} />
+        <Stat icon={<NotebookPen className="size-4" />} label="Site drafts written" value={String(st?.ai ?? 0)} />
       </div>
 
       {sites.length === 0 ? (
         <div className="card flex flex-col items-center px-6 py-14 text-center">
-          <Sparkles className="size-8 text-muted-foreground" aria-hidden />
+          <NotebookPen className="size-8 text-muted-foreground" aria-hidden />
           <h2 className="mt-3 text-lg font-semibold">No sites yet</h2>
-          <p className="mt-1 max-w-sm text-sm text-muted-foreground">Answer five questions about a business and AI drafts its site. You review it before anything goes live.</p>
+          <p className="mt-1 max-w-sm text-sm text-muted-foreground">Start with a business name, its services and an area. Review the first draft before publishing.</p>
           <Link href="/dashboard/new" className="btn-primary mt-5">Create a site</Link>
         </div>
       ) : (
@@ -112,9 +112,9 @@ async function DashboardHomeContent() {
       )}
 
       <section>
-        <h2 className="mb-3 font-semibold">Latest quote requests</h2>
+        <h2 className="mb-3 work-h2">Latest quote requests</h2>
         {leads.length === 0 ? (
-          <p className="card px-5 py-8 text-center text-sm text-muted-foreground">No quote requests yet. Open a live site and send one to watch the follow-up workflow run.</p>
+          <p className="card px-5 py-8 text-center text-sm text-muted-foreground">No quote requests yet. Requests from published sites will appear here.</p>
         ) : (
           <ul className="card divide-y divide-line">
             {leads.map((l) => (
@@ -138,9 +138,9 @@ async function DashboardHomeContent() {
 
 function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
-    <div className="card p-4">
+    <div className="min-w-0">
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">{icon} {label}</div>
-      <div className="mt-1 text-xl font-semibold tracking-tight">{value}</div>
+      <div className="mt-1.5 text-2xl font-medium tracking-tight tabular-nums">{value}</div>
     </div>
   );
 }

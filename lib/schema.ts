@@ -71,6 +71,8 @@ create table if not exists lead_events (
   detail text,
   at timestamptz not null default now()
 );
+-- Internal operator evidence is separate from the customer-visible event detail.
+alter table lead_events add column if not exists feature_audit jsonb;
 create index if not exists lead_events_quote_idx on lead_events(quote_id, at);
 
 create table if not exists outbox (

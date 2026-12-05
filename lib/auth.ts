@@ -13,7 +13,7 @@ import { one, newId } from "./db";
  *    builder without touching the showcase data.
  * The cookie is host-only on the dashboard host, so tenant subdomains can't read it.
  */
-export type Session = { orgId: string; orgName: string; kind: "demo" | "sandbox" };
+export type Session = { orgId: string; orgName: string; kind: "demo" | "sandbox"; auditSessionId?: string };
 
 export const DEMO_ORG_ID = "org_demo_agency";
 export const DEMO_ORG_NAME = "Lone Star Local Marketing (demo agency)";
@@ -28,6 +28,7 @@ function secret() {
 export async function createSession(s: Session) {
   const token = await new SignJWT({ ...s })
     .setProtectedHeader({ alg: "HS256" })
+    .setJti(crypto.randomUUID())
     .setIssuedAt()
     .setExpirationTime("7d")
     .sign(secret());
@@ -50,7 +51,11 @@ export async function getSession(): Promise<Session | null> {
   try {
     const { payload } = await jwtVerify(token, secret());
     if (typeof payload.orgId !== "string" || typeof payload.orgName !== "string") return null;
-    return { orgId: payload.orgId, orgName: payload.orgName, kind: payload.kind === "demo" ? "demo" : "sandbox" };
+    // Older cookies have no jti. Identify the verified session without storing its bearer token.
+    const auditSessionId = typeof payload.jti === "string" ? payload.jti
+      : Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token))),
+          (byte) => byte.toString(16).padStart(2, "0")).join("");
+    return { orgId: payload.orgId, orgName: payload.orgName, auditSessionId, kind: payload.kind === "demo" ? "demo" : "sandbox" };
   } catch {
     return null;
   }

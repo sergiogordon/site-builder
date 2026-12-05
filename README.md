@@ -1,4 +1,4 @@
-# LocalSiteKit: photos in, a rendering and a priced estimate back in five minutes
+# CrewLanding: photos in, a rendering and a priced estimate back in five minutes
 
 A Vercel take-home build, based on work I do today: running the website and lead generation for a landscaping business in Godley, Texas.
 
@@ -21,12 +21,12 @@ All businesses, people, prices and leads in the demo are made up.
 ## Live URLs
 
 - Presentation (customer-facing): https://sites.sergiogordon.us
-- Demo landscaper: https://brazos-valley.sites.sergiogordon.us · demo plumber: https://cedar-creek.sites.sergiogordon.us
+- Demo landscaper: https://brazos-valley.sites.sergiogordon.us
 - Agency dashboard: https://app.sites.sergiogordon.us/sign-in. Click **Start a sandbox**; no passcode needed.
 
 ## Try it in five minutes
 
-1. **Be the homeowner.** On the demo landscaper's site, pick a service, tap **Use sample photos** (or add your own), and send. The next page shows the workflow's progress live, then the estimate: a before/after slider and an itemized price.
+1. **Be the homeowner.** On the demo landscaper's site, pick a service, tap **Use sample photos** (or add your own), and send. Or open **Design ideas**, choose a direction and send a design brief with the reference included. The next page shows the workflow's progress live, then the estimate: a before/after slider and an itemized price.
 2. **Break the CRM.** Start a sandbox, create a site from an example brief, publish it, and open **Leads**. Click **Start outage drill**, then request an estimate on your site. The CRM lane shows `HTTP 503` attempts and a retry countdown while the customer lane still reaches "Estimate sent". When the 45-second drill ends, the lead lands in the CRM once.
 3. **Change a price.** Open **Cost sheet**, change the crew rate or a unit cost, save, and request another estimate.
 
@@ -46,7 +46,7 @@ Supporting: Neon Postgres (Marketplace), Blob (photos and renderings), BotID and
 
 - **Real:** the hosted app, the workflow runs, the model calls through AI Gateway, the pricing engine and editable cost sheet, and the network hop to a CRM hosted on Cloudflare Workers.
 - **Sample:** every business, price and person. The public form substitutes a sample contact on the server, so no real details are stored and no email is sent (`lib/demo.ts`). If no model is reachable, the estimate uses a labeled template scope and skips the rendering.
-- **Sample photos:** the landscaping samples are a real house, so every "after" is drawn live: "1950s Ranch-style House California" by Mcheath at English Wikipedia, public domain, via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:1950s_Ranch-style_House_California.jpg). The hero slider on the landing page and storefront shows that house next to a rendering the live pipeline drew from it.
+- **Sample photos:** the landscaping samples are a real house, so every "after" is drawn live: "1950s Ranch-style House California" by Mcheath at English Wikipedia, public domain, via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:1950s_Ranch-style_House_California.jpg). The hero slider on the landing page and storefront shows that house next to a rendering the live pipeline drew from it. The design studio uses bundled illustrative references, not live renderings of the visitor’s property.
 
 ## Run it locally
 

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireSession, tenantForSession } from "@/lib/auth";
 import { one } from "@/lib/db";
@@ -16,7 +17,7 @@ export async function PreviewInner({ params }: { params: Promise<{ id: string }>
   const now = new Date().toISOString();
   return (
     <div>
-      <div className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">Draft preview. Visitors still see the published version.</div>
+      <aside aria-label="Preview notice" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-950"><strong>Draft preview</strong><span>Not visible to visitors.</span><Link href={`/dashboard/sites/${t.id}`} className="underline underline-offset-4">Return to editor</Link></aside>
       <Storefront preview site={{ tenant: { ...t, featured: parseFeatured(t.featured) }, content: v.content_json, publishedAt: now, renderedAt: now }} />
     </div>
   );

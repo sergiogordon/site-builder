@@ -1,14 +1,10 @@
 import Link from "next/link";
-
+import { ArrowLeft } from "lucide-react";
+import { rootUrl } from "@/lib/hosts";
 export default function NotFound() {
-  return (
-    <main className="grid min-h-dvh place-items-center px-6">
-      <div className="max-w-sm text-center">
-        <p className="font-mono text-sm text-muted-foreground">404</p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight">No site lives at this address</h1>
-        <p className="mt-2 text-muted-foreground">The business may not have launched yet, or the address is mistyped.</p>
-        <Link href="/" className="btn-ghost mt-6">Go to LocalSiteKit</Link>
-      </div>
-    </main>
-  );
+  return <main className="entry-sheet px-6 py-20"><div className="mx-auto w-full max-w-lg">
+    <p className="folio-kicker">404 / Address not found</p><h1 className="entry-title">Nothing at this address.</h1>
+    <p className="mt-4 max-w-md leading-relaxed text-muted-foreground">Check the link for a typo. If it’s a private estimate, use the complete address the business shared with you.</p>
+    <Link href={rootUrl("/")} className="btn-ghost mt-6"><ArrowLeft aria-hidden size={16} /> Back to CrewLanding</Link>
+  </div></main>;
 }

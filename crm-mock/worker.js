@@ -1,5 +1,5 @@
 /**
- * CRM mock for the LocalSiteKit demo. Runs on Cloudflare Workers, outside Vercel,
+ * CRM mock for the CrewLanding demo. Runs on Cloudflare Workers, outside Vercel,
  * so quote requests cross a real network and trust boundary.
  *
  * Every API call must carry the site-builder project's Vercel OIDC token.

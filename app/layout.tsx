@@ -5,9 +5,9 @@ import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "LocalSiteKit · Sites that answer every lead in five minutes", template: "%s" },
+  title: { default: "CrewLanding · Sites and estimates for local businesses", template: "%s" },
   description:
-    "A multi-tenant platform on Vercel for local service businesses: AI-drafted sites, and every quote request answered with renderings and a cost-sheet-priced estimate in minutes, then followed up durably.",
+    "Business websites, photo estimates and a shared workspace for customer follow-up.",
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#ffffff" };

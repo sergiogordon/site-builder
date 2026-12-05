@@ -19,8 +19,8 @@ export function SettingsForm({ tenant: t }: { tenant: TenantRow }) {
   return (
     <form action={action} className="card space-y-5 p-5 sm:p-6">
       <div>
-        <h2 className="font-semibold">Business details</h2>
-        <p className="text-sm text-muted-foreground">Facts the AI never writes. Saving updates this business&apos;s live site right away and no other.</p>
+        <h2 className="work-h2">Business details</h2>
+        <p className="text-sm text-muted-foreground">These details appear as entered. Saving updates this business’s live site immediately.</p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
