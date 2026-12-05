@@ -51,7 +51,15 @@ export function tidyDraft(d: EstimateDraft): EstimateDraft | null {
   };
 }
 
-export type EstimateStage = "received" | "reading" | "drawing" | "pricing" | "sent" | "failed";
+export type EstimateStage = "received" | "reading" | "pricing" | "drawing" | "sent" | "failed";
+
+/** What the page can show while the estimate is still being built: each part appears as soon as its step finishes. */
+export type EstimatePreview = {
+  summary: string;
+  observations: string[];
+  concept: { title: string; description: string };
+  range: { low: number; high: number; lines: number } | null;
+};
 
 /** `index` is the position among this lead's photos; a rendering carries the index of the photo it was drawn from. */
 export type MediaItem = { id: string; kind: "photo" | "render"; url: string; label: string | null; index: number };
@@ -75,4 +83,6 @@ export type EstimateView = {
   model: string | null;
   renderModel: string | null;
   steps: { type: string; at: string; detail: string | null }[];
+  /** Partial results as each step finishes; null before the scope exists or if the estimate failed. */
+  preview: EstimatePreview | null;
 };

@@ -7,7 +7,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts"
   },
   "dependencies": {
     "@ai-sdk/gateway": "^4.0.162",
@@ -27,6 +28,7 @@
     "lucide-react": "^1.87.0",
     "motion": "^15.0.0",
     "next": "16.5.0",
+    "qrcode": "^1.5.4",
     "radix-ui": "^1.8.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -41,9 +43,11 @@
     "@electric-sql/pglite": "^0.6.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.11",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   }
 }

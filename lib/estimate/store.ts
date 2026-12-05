@@ -3,7 +3,7 @@ import type { TenantRow } from "@/lib/auth";
 import type { QuoteRow } from "@/lib/leads";
 import { treatmentFor, tradeProfile } from "@/lib/trades";
 import type { Pricing } from "./pricing";
-import type { EstimateDraft, EstimateStage, EstimateView, MediaItem } from "./types";
+import type { EstimateDraft, EstimatePreview, EstimateStage, EstimateView, MediaItem } from "./types";
 
 type EstimateRow = { draft: EstimateDraft | null; pricing: Pricing | null; source: "ai" | "template" | null; model: string | null; render_model: string | null };
 
@@ -12,8 +12,9 @@ const parse = <T,>(v: T | string | null): T | null => (typeof v === "string" ? (
 function stageOf(q: QuoteRow, types: Set<string>, visual: boolean): EstimateStage {
   if (q.estimate_status === "sent") return "sent";
   if (q.estimate_status === "failed") return "failed";
-  if (types.has("estimate_priced")) return "pricing";
-  if (types.has("estimate_scoped")) return visual && !types.has("render_done") && !types.has("render_skipped") ? "drawing" : "pricing";
+  // Order of work: scope, price (milliseconds), then draw (the slow part), then send.
+  if (types.has("estimate_priced")) return visual ? "drawing" : "pricing";
+  if (types.has("estimate_scoped")) return "pricing";
   if (types.has("estimate_reading")) return "reading";
   return "received";
 }
@@ -40,6 +41,18 @@ export async function estimateViewFor(where: { token: string } | { quoteId: stri
   // drawConcept stores rendering i with sort = i, for the i-th photo in this same order.
   const photos = media.filter((m) => m.kind === "photo").map((m, i): MediaItem => ({ id: m.id, kind: "photo", url: m.url, label: m.label, index: i }));
   const renders = media.filter((m) => m.kind === "render").map((m): MediaItem => ({ id: m.id, kind: "render", url: m.url, label: m.label, index: Number(m.sort) }));
+  const draft = parse(est?.draft ?? null);
+  const pricing = parse(est?.pricing ?? null);
+  // While working, show each finished part right away: what the model saw once
+  // the scope exists, the price range once it is priced, renderings as they land.
+  const preview: EstimatePreview | null = stage !== "failed" && draft && types.has("estimate_scoped")
+    ? {
+        summary: draft.summary,
+        observations: draft.observations,
+        concept: draft.concept,
+        range: pricing && types.has("estimate_priced") ? { low: pricing.low, high: pricing.high, lines: pricing.lines.length } : null,
+      }
+    : null;
   return {
     quoteId: q.id,
     token: q.token,
@@ -54,10 +67,11 @@ export async function estimateViewFor(where: { token: string } | { quoteId: stri
       treatment, visual: profile.visual,
     },
     photos,
-    // Nothing the models produced is shown to the customer until the estimate is sent as a whole.
-    renders: sent ? renders : [],
-    draft: sent ? parse(est?.draft ?? null) : null,
-    pricing: sent ? parse(est?.pricing ?? null) : null,
+    // Renderings appear as they land; the full itemized estimate waits until it is sent as a whole.
+    renders: stage === "failed" ? [] : renders,
+    draft: sent ? draft : null,
+    pricing: sent ? pricing : null,
+    preview,
     source: est?.source ?? null,
     model: est?.model ?? null,
     renderModel: est?.render_model ?? null,

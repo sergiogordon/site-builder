@@ -10,6 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Compare } from "@/components/estimate/compare";
 import { query } from "@/lib/db";
 import { HERO_SAMPLE } from "@/lib/estimate/samples";
+import type { Featured } from "@/lib/featured";
+import { getPublishedSite } from "@/lib/site-data";
+import QRCode from "qrcode";
 import { appUrl, siteUrl } from "@/lib/hosts";
 import { cn } from "@/lib/utils";
 
@@ -62,7 +65,6 @@ const GUARDS = [
 export default function Presentation() {
   const sandbox = appUrl("/sign-in");
   const demoSite = `${siteUrl("brazos-valley")}#quote`;
-  const sample = HERO_SAMPLE;
   return (
     <div className="bg-background">
       <header className="dark sticky top-0 z-40 border-b border-white/10 bg-[oklch(0.16_0.012_200)]/90 text-foreground backdrop-blur">
@@ -96,11 +98,11 @@ export default function Presentation() {
               <Button asChild variant="lime" size="lg"><a href={demoSite}>Try it with sample photos <ArrowUpRight aria-hidden /></a></Button>
               <Button asChild variant="outline" size="lg" className="border-white/20 bg-white/5 hover:bg-white/10"><Link href={sandbox}>Open the agency dashboard <ArrowRight aria-hidden /></Link></Button>
             </div>
+            <PhoneQr url={demoSite} />
 
             <div className="mt-14 grid gap-6 lg:grid-cols-[1.15fr_1fr] lg:items-center">
               <div>
-                <Compare before={sample.src} after={sample.after} alt="A front yard" />
-                <p className="mt-2.5 text-xs text-muted-foreground">Drag the handle. A real house, redrawn by the same pipeline in about 20 seconds. Send your own photo and it does the same.</p>
+                <Suspense fallback={<HeroCompare featured={null} />}><FeaturedHero /></Suspense>
               </div>
               <ol className="relative rounded-2xl border border-white/10 bg-white/[0.04] p-2">
                 {TIMELINE.map((s, i) => (
@@ -276,5 +278,44 @@ async function LiveCounters() {
       <span className="text-muted-foreground">{d.sites} sites · {d.sent} of {d.leads} sample requests answered with an estimate{d.median_s != null ? ` · median ${d.median_s < 60 ? `${d.median_s}s` : `${Math.floor(d.median_s / 60)}m ${d.median_s % 60}s`} to send` : ""} · {d.synced} leads in the CRM</span>
       <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground"><Clock3 className="size-3.5" aria-hidden /> live from the database</span>
     </p>
+  );
+}
+
+/** The demo landscaper's featured lead (chosen in the dashboard), or the sample pair. */
+async function FeaturedHero() {
+  const site = await getPublishedSite("brazos-valley").catch(() => null);
+  return <HeroCompare featured={site?.tenant.featured ?? null} />;
+}
+
+function HeroCompare({ featured }: { featured: Featured | null }) {
+  const pair = featured ?? HERO_SAMPLE;
+  return (
+    <>
+      <Compare before={pair.src} after={pair.after} alt="A front yard" />
+      <p className="mt-2.5 text-xs text-muted-foreground">
+        {featured
+          ? "Drag the handle. A real request sent to the demo site, redrawn by the pipeline in under a minute."
+          : "Drag the handle. A real house, scoped, redrawn and priced by the same pipeline in under 30 seconds. Send your own photo and it does the same."}
+      </p>
+    </>
+  );
+}
+
+async function qrSvg(url: string) {
+  "use cache";
+  return QRCode.toString(url, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#0d1514", light: "#ffffff" } });
+}
+
+/** For a live demo: scan with a phone, photograph any yard, and watch the estimate arrive. Desktop only. */
+async function PhoneQr({ url }: { url: string }) {
+  // A phone scanning the code has no origin to resolve a relative path against
+  // (path-mode setups without ROOT_DOMAIN), so only show it for a full URL.
+  if (!/^https?:\/\//.test(url)) return null;
+  const svg = await qrSvg(url);
+  return (
+    <div className="mt-8 hidden max-w-md items-center gap-4 rounded-xl border border-white/10 bg-white/[0.04] p-3 lg:flex">
+      <div className="size-24 shrink-0 rounded-lg bg-white p-2 [&_svg]:size-full" role="img" aria-label="QR code for the demo quote form" dangerouslySetInnerHTML={{ __html: svg }} />
+      <p className="text-sm text-muted-foreground"><span className="block font-medium text-foreground">Try it with a real yard</span>Scan with your phone, tap <span className="text-foreground">Add photos</span> and photograph any yard or patio. The rendering and estimate arrive in about a minute.</p>
+    </div>
   );
 }

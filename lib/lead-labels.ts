@@ -10,6 +10,7 @@ export const EVENT_LABELS: Record<string, string> = {
   render_skipped: "Rendering skipped",
   estimate_priced: "Priced from the cost sheet",
   estimate_sent: "Estimate sent to the customer",
+  featured: "Featured on the site",
   estimate_viewed: "Customer opened the estimate",
   estimate_accepted: "Customer asked for a site visit",
   estimate_failed: "Instant estimate failed",

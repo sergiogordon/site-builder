@@ -80,7 +80,7 @@ One component tree renders every storefront (`components/site/storefront.tsx`). 
 
 ## 3. Data model (`lib/schema.ts`)
 
-- `tenants`: business facts, org, follow-up window, crew rate, markup, supplier name
+- `tenants`: business facts, org, follow-up window, crew rate, markup, supplier name, and `featured` (the lead whose photo and rendering fill the hero slider, set with **Feature on site** in the dashboard)
 - `site_versions`: content JSON, status (draft, published, archived), source (ai, template, manual, seed)
 - `cost_items`: per tenant: sku, name, category, unit, unit cost, labor minutes
 - `quote_requests`: contact, service, message, status, CRM status, estimate status, public token, workflow run id
@@ -98,7 +98,7 @@ Postgres is the source of truth. The schema is applied idempotently on first que
 - **A range, not a fixed price.** Photos hide soil, slope and access. The estimate is a first pass that earns the site visit.
 - **Workflow instead of a queue plus cron.** Durable sleep, per-step retries and resume-on-hook without a hand-built state machine. Each AI step is its own step so a failed rendering never re-runs (or re-bills) the vision call.
 - **CRM sync is concurrent, not sequential.** The customer's experience must not depend on a third-party system being up.
-- **Gemini image models for renderings.** They edit a supplied photo in place, and they are served in the US region this team's AI Gateway is pinned to. Image-only models (GPT Image, FLUX) are rejected under that pinning.
+- **GPT Image 2.6 for renderings, Gemini behind it.** GPT Image edits the customer's own photo through `generateImage` with the photo as the reference image. The Gemini image models follow in the chain because they are served under zero data retention; a team that requires ZDR (or pins inference to one region) can only reach them, which is how this project ran until ZDR was turned off.
 - **Photos are resized in the browser; videos become three still frames.** Small uploads on a weak signal, small model input, and video never leaves the device.
 - **One shared app, not a project per client.** Clients differ in content, theme and cost sheet, not code.
 - **Routing identifies, it doesn't authorize.** Every dashboard read and write takes the org from the signed session (`tenantForSession`).

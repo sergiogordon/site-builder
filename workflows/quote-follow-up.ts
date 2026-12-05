@@ -74,11 +74,14 @@ export async function quoteFollowUp(quoteId: string) {
  */
 async function instantEstimate(quoteId: string) {
   const scoped = await scopeFromPhotos(quoteId);
+  // Price before drawing: pricing is arithmetic and takes milliseconds, so the
+  // customer's page can show the range while the rendering (the slow part) is
+  // still being drawn.
+  await priceFromCostSheet(quoteId);
   // One rendering per photo, drawn in parallel. A rendering that fails, even
   // after its retry (an unreadable photo, a Blob write error), is recorded as
   // skipped; it never holds up the priced estimate.
   await Promise.all(scoped.renderPhotoIds.map((photoId, i) => drawConcept(quoteId, photoId, i).catch(() => recordRenderFailed(quoteId, i))));
-  await priceFromCostSheet(quoteId);
   await sendEstimate(quoteId);
 }
 

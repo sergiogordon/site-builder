@@ -88,7 +88,8 @@ function PromiseChip({ profile }: { profile: TradeProfile }) {
 
 function LandscapeHero({ site, profile }: P) {
   const { tenant: t, content: c } = site;
-  const sample = HERO_SAMPLE;
+  const featured = t.featured;
+  const sample = featured ?? HERO_SAMPLE;
   return (
     <section aria-labelledby="site-headline" className="relative overflow-hidden">
       <div className="grain absolute inset-0 opacity-40 [mask-image:linear-gradient(to_bottom,black,transparent_75%)]" aria-hidden />
@@ -107,8 +108,8 @@ function LandscapeHero({ site, profile }: P) {
           <div className="absolute -inset-3 -z-10 rounded-[1.75rem] bg-brand-soft/70 sm:-inset-4" aria-hidden />
           <Compare before={sample.src} after={sample.after} alt="A front yard" />
           <figcaption className="mt-3 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1.5"><PencilRuler className="size-3.5 text-brand" aria-hidden /> Drag the handle. Your own photos get the same treatment.</span>
-            <span className="hidden font-mono tracking-wider uppercase sm:inline">Sample concept</span>
+            <span className="flex items-center gap-1.5"><PencilRuler className="size-3.5 text-brand" aria-hidden /> {featured ? "A real request from this site. Drag the handle." : "Drag the handle. Your own photos get the same treatment."}</span>
+            <span className="hidden font-mono tracking-wider uppercase sm:inline">{featured ? "AI concept · customer photo" : "Sample concept"}</span>
           </figcaption>
         </figure>
       </div>

@@ -1,4 +1,5 @@
-import { generateText, Output } from "ai";
+import { generateImage, generateText, Output } from "ai";
+import { gateway } from "@ai-sdk/gateway";
 import { query, newId } from "@/lib/db";
 import type { TradeProfile } from "@/lib/trades";
 import type { CostItem } from "./pricing";
@@ -21,10 +22,15 @@ import { draftSchema, tidyDraft, type EstimateDraft } from "./types";
 // from AI_PRIMARY_MODEL (site drafting) on purpose.
 export const VISION_MODEL = () => process.env.AI_VISION_MODEL || "google/gemini-2.5-flash";
 export const VISION_FALLBACKS = () => (process.env.AI_VISION_FALLBACK_MODELS || "openai/gpt-5-mini").split(",").map((s) => s.trim()).filter(Boolean);
-// Gemini image models edit a supplied photo in place and are served in the US
-// region this team's Gateway is pinned to (image-only models are not).
-export const RENDER_MODEL = () => process.env.AI_RENDER_MODEL || "google/gemini-3.1-flash-image";
-export const RENDER_FALLBACK = () => process.env.AI_RENDER_FALLBACK_MODEL || "google/gemini-2.5-flash-image";
+// Decision: GPT Image 2.6 Flare draws the "after" (sharper materials and
+// plants than Gemini on the same photo), and the Gemini image models follow
+// it. Gemini is served under zero data retention and is the only option if a
+// team requires ZDR, so it stays in the chain as the fallback.
+export const RENDER_MODEL = () => process.env.AI_RENDER_MODEL || "openai/gpt-image-2.6-flare";
+export const RENDER_FALLBACKS = () =>
+  (process.env.AI_RENDER_FALLBACK_MODELS || "google/gemini-3.1-flash-image,google/gemini-2.5-flash-image").split(",").map((m) => m.trim()).filter(Boolean);
+/** Gemini returns images from a chat-style call; everything else is a dedicated image model. */
+const isChatImageModel = (model: string) => model.startsWith("google/");
 
 /**
  * Estimates come from public traffic, so they get their own daily allowance per
@@ -126,28 +132,35 @@ export async function renderConcept(input: { photo: Photo; prompt: string; ctx: 
   if (!gatewayAvailable()) return { error: "AI Gateway not configured" };
   if ((await estimateBudgetLeft(input.ctx.orgId)) <= 0) return { error: "Daily estimate AI limit reached" };
   let last = "no image returned";
-  for (const model of [RENDER_MODEL(), RENDER_FALLBACK()]) {
+  const instruction = `Edit this photo. ${input.prompt}\n\nKeep the building, the camera position, the street, the sky and the lighting unchanged. Do not add people, vehicles, text, logos or watermarks. Return only the edited photo.`;
+  const gatewayOptions = { user: input.ctx.orgId, tags: [`tenant:${input.ctx.tenantId}`, "feature:estimate-render"] };
+  for (const model of [RENDER_MODEL(), ...RENDER_FALLBACKS()]) {
     const started = Date.now();
     try {
-      const res = await generateText({
-        model,
-        messages: [{
-          role: "user",
-          content: [
-            { type: "text", text: `Edit this photo. ${input.prompt}\n\nKeep the building, the camera position, the street, the sky and the lighting unchanged. Do not add people, vehicles, text, logos or watermarks. Return only the edited photo.` },
-            { type: "file", data: input.photo.bytes, mediaType: input.photo.contentType },
-          ],
-        }],
-        abortSignal: AbortSignal.timeout(90_000),
-        maxRetries: 1,
-        providerOptions: {
-          gateway: { user: input.ctx.orgId, tags: [`tenant:${input.ctx.tenantId}`, "feature:estimate-render"] },
-          google: { responseModalities: ["TEXT", "IMAGE"] },
-        },
-      });
-      const file = res.files.find((f) => f.mediaType.startsWith("image/"));
-      await logGeneration(input.ctx, model, Boolean(file), false, Date.now() - started, res.usage?.inputTokens, res.usage?.outputTokens);
-      if (file) return { ...(await compress(file.uint8Array, file.mediaType)), model };
+      if (isChatImageModel(model)) {
+        const res = await generateText({
+          model,
+          messages: [{ role: "user", content: [{ type: "text", text: instruction }, { type: "file", data: input.photo.bytes, mediaType: input.photo.contentType }] }],
+          abortSignal: AbortSignal.timeout(90_000),
+          maxRetries: 1,
+          providerOptions: { gateway: gatewayOptions, google: { responseModalities: ["TEXT", "IMAGE"] } },
+        });
+        const file = res.files.find((f) => f.mediaType.startsWith("image/"));
+        await logGeneration(input.ctx, model, Boolean(file), false, Date.now() - started, res.usage?.inputTokens, res.usage?.outputTokens);
+        if (file) return { ...(await compress(file.uint8Array, file.mediaType)), model };
+      } else {
+        // Image-edit call: the customer's photo goes in as the reference image.
+        const res = await generateImage({
+          model: gateway.imageModel(model),
+          prompt: { text: instruction, images: [input.photo.bytes] },
+          abortSignal: AbortSignal.timeout(90_000),
+          maxRetries: 1,
+          providerOptions: { gateway: gatewayOptions },
+        });
+        const image = res.images[0];
+        await logGeneration(input.ctx, model, Boolean(image), false, Date.now() - started);
+        if (image) return { ...(await compress(image.uint8Array, image.mediaType)), model };
+      }
     } catch (err) {
       last = err instanceof Error ? err.message.slice(0, 200) : "image model error";
       await logGeneration(input.ctx, model, false, false, Date.now() - started);

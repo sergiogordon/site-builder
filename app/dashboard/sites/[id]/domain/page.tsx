@@ -6,6 +6,7 @@ import { requireSession, tenantForSession } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { rootDomain, siteUrl } from "@/lib/hosts";
 import { checkDomain } from "@/lib/domains";
+import { attachIfProven, newClaimToken, reconcileClaim } from "@/lib/domain-claims";
 import { DomainForm, DomainRow } from "./domain-ui";
 
 export default function DomainPage(props: { params: Promise<{ id: string }> }) {
@@ -21,13 +22,18 @@ async function DomainPageContent({ params }: { params: Promise<{ id: string }> }
   const { id } = await params;
   const s = await requireSession();
   const t = (await tenantForSession(id, s))!;
-  const domains = await query<{ hostname: string; verified: boolean }>("select hostname, verified from domains where tenant_id = $1 order by created_at", [t.id]);
-  const checks = await Promise.all(domains.map((d) => checkDomain(d.hostname)));
-  // Keep the stored flag in line with what Vercel / DNS report right now.
-  await Promise.all(domains.map((d, i) => {
-    const live = checks[i].verified && !checks[i].misconfigured;
-    return live === d.verified ? null : query("update domains set verified = $3 where tenant_id = $1 and hostname = $2", [t.id, d.hostname, live]);
+  let domains = await query<{ id: string; hostname: string; verified: boolean; verify_token: string | null }>("select id, hostname, verified, verify_token from domains where tenant_id = $1 order by created_at", [t.id]);
+  // Claims made before ownership tokens existed get one now.
+  await Promise.all(domains.filter((d) => !d.verify_token).map((d) => {
+    d.verify_token = newClaimToken();
+    return query("update domains set verify_token = $3 where tenant_id = $1 and hostname = $2 and verify_token is null", [t.id, d.hostname, d.verify_token]);
   }));
+  domains = await query("select id, hostname, verified, verify_token from domains where tenant_id = $1 order by created_at", [t.id]);
+  await Promise.all(domains.map((d) => attachIfProven(t.id, d)));
+  const checks = await Promise.all(domains.map((d) => checkDomain(d.hostname, d.verify_token)));
+  // Keep the stored flag (and routing) in line with what Vercel, DNS and the ownership TXT report right now.
+  const live = await Promise.all(domains.map((d, i) => reconcileClaim(t, d, d.verified, checks[i].verified && !checks[i].misconfigured)));
+  checks.forEach((c, i) => { if (!live[i]) c.verified = false; });
   const root = rootDomain();
 
   return (

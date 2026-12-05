@@ -31,7 +31,7 @@ async function fromDatabase(info: HostInfo): Promise<string | null> {
     return rows[0]?.id ?? null;
   }
   if (info.kind === "custom") {
-    const rows = await query<{ tenant_id: string }>("select tenant_id from domains where hostname = $1", [info.host]);
+    const rows = await query<{ tenant_id: string }>("select tenant_id from domains where hostname = $1 and verified and verify_token is not null and kind = 'custom'", [info.host]);
     return rows[0]?.tenant_id ?? null;
   }
   return null;
@@ -40,10 +40,17 @@ async function fromDatabase(info: HostInfo): Promise<string | null> {
 export async function resolveTenant(info: HostInfo): Promise<Hit | null> {
   if (info.kind !== "tenant" && info.kind !== "custom") return null;
   const key = info.kind === "tenant" ? gcKey("subdomain", info.slug) : gcKey("domain", info.host);
+  // Custom hosts are never memoized: every request re-checks the exact hostname against a current verified claim,
+  // so removal or revocation takes effect immediately and no two hostnames can share a cache entry.
+  if (info.kind === "custom") {
+    const db = await fromDatabase(info).catch(() => null);
+    return db ? { id: db, source: "database" } : null;
+  }
   const cached = memo.get(key);
   if (cached && Date.now() - cached.at < 15_000) return cached.hit;
 
-  const gc = await fromGlobalConfig(key);
+  // Custom hosts are never trusted from Global Config: only a current verified claim in Postgres routes.
+  const gc = info.kind === "tenant" ? await fromGlobalConfig(key) : null;
   let hit: Hit | null = gc ? { id: gc, source: "global-config" } : null;
   if (!hit) {
     const db = await fromDatabase(info).catch(() => null);
@@ -68,7 +75,8 @@ export async function syncRouting(
   if (!token || !id) return "skipped";
   const items = [
     { operation: "upsert", key: gcKey("subdomain", slug), value: { id: tenantId } },
-    ...customHosts.map((h) => ({ operation: "upsert", key: gcKey("domain", h), value: { id: tenantId } })),
+    // Custom hosts are never written: routing for them comes only from verified claims in Postgres.
+    void customHosts,
     ...remove.map((h) => ({ operation: "delete", key: gcKey("domain", h) })),
   ];
   const team = process.env.VERCEL_TEAM_ID ? `?teamId=${process.env.VERCEL_TEAM_ID}` : "";

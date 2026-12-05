@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { timingSafeEqual } from "node:crypto";
+import { readSecret } from "@/lib/secrets";
 import { seedDemo, DEMO_TENANTS } from "@/lib/seed";
 import { syncRouting } from "@/lib/routing";
 import { siteKeyTag, tenantTag } from "@/lib/site-data";
 
 /** Resets the demo agency's two businesses. Protected by ADMIN_SECRET (Bearer). */
 export async function POST(req: Request) {
-  const expected = process.env.ADMIN_SECRET || "";
+  const expected = readSecret("ADMIN_SECRET", { minLength: 16 }) ?? "";
   const got = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   const ok = expected.length > 0 && got.length === expected.length && timingSafeEqual(Buffer.from(got), Buffer.from(expected));
   if (!ok) return NextResponse.json({ error: "unauthorized" }, { status: 401 });

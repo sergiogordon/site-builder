@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { SignJWT, jwtVerify } from "jose";
 import { one, newId } from "./db";
+import { authSecret } from "./secrets";
 
 /**
  * Session = one organization (an agency workspace). Every dashboard query is
@@ -20,9 +21,7 @@ export const DEMO_ORG_NAME = "Lone Star Local Marketing (demo agency)";
 const COOKIE = "sb_session";
 
 function secret() {
-  const s = process.env.AUTH_SECRET || (process.env.NODE_ENV !== "production" ? "dev-secret-change-me-dev-secret-change-me" : "");
-  if (!s) throw new Error("AUTH_SECRET is not set");
-  return new TextEncoder().encode(s);
+  return new TextEncoder().encode(authSecret());
 }
 
 export async function createSession(s: Session) {
@@ -86,6 +85,7 @@ export type TenantRow = {
   supplier_name: string | null;
   instant_estimates: boolean;
   pricing_saved_at: string | null;
+  featured: unknown;
 };
 
 /** The only way dashboard code loads a tenant: by id AND the signed-in org. */

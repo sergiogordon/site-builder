@@ -3,14 +3,14 @@
 import { useEffect, useState, useTransition } from "react";
 import {
   AlertTriangle, ArrowUpRight, BellRing, CalendarCheck, Camera, Check, ChevronDown, CircleDashed, CloudOff, Database, Inbox, Loader2,
-  PencilRuler, PhoneCall, Receipt, RefreshCw, ScanSearch, Send, ShieldCheck, Timer, UserRound, Workflow, Zap,
+  PencilRuler, PhoneCall, Receipt, RefreshCw, ScanSearch, Send, ShieldCheck, Sparkles, Timer, UserRound, Workflow, Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tooltip } from "@/components/ui/tooltip";
-import { markContacted, startCrmDrill } from "@/lib/actions";
+import { featureLead, markContacted, startCrmDrill } from "@/lib/actions";
 import { EVENT_LABELS } from "@/lib/lead-labels";
 import type { LeadCard, LeadFeed } from "@/lib/lead-feed";
 import { cn, duration, money } from "@/lib/utils";
@@ -61,8 +61,8 @@ function lanes(l: LeadCard, feed: LeadFeed, left: (at: string, s: number) => num
   const customer: Node[] = [
     { key: "in", icon: Camera, label: l.photos.length ? `${l.photos.length} photo${l.photos.length === 1 ? "" : "s"} in` : "Request in", state: "done", note: time(l.createdAt) },
     { key: "read", icon: ScanSearch, label: "Scoped", state: has("estimate_scoped") ? "done" : estimating ? "active" : "todo", note: l.source === "template" ? "standard scope" : last("estimate_scoped")?.detail?.split(" · ")[0] },
-    { key: "draw", icon: PencilRuler, label: "Rendering", state: rendered ? "done" : has("render_skipped") ? "skip" : has("estimate_scoped") && !sent ? "active" : sent ? "skip" : "todo", note: rendered ? `${ev("render_done").length} view${ev("render_done").length === 1 ? "" : "s"}` : last("render_skipped")?.detail ?? undefined },
     { key: "price", icon: Receipt, label: "Priced", state: has("estimate_priced") ? "done" : "todo", note: l.range ? `${money(l.range.low)} to ${money(l.range.high)}` : undefined },
+    { key: "draw", icon: PencilRuler, label: "Rendering", state: rendered ? "done" : has("render_skipped") ? "skip" : has("estimate_priced") && !sent ? "active" : sent ? "skip" : "todo", note: rendered ? `${ev("render_done").length} view${ev("render_done").length === 1 ? "" : "s"}` : last("render_skipped")?.detail ?? undefined },
     { key: "sent", icon: Send, label: "Estimate sent", state: sent ? "done" : "todo", note: sent && l.sentAt ? `in ${duration(new Date(l.sentAt).getTime() - new Date(l.createdAt).getTime())}` : undefined },
   ];
   if (l.estimateStatus === "none" && !l.token) customer.splice(1, 4);
@@ -140,8 +140,10 @@ function Lane({ title, icon: Icon, nodes }: { title: string; icon: typeof Check;
 
 function Lead({ l, feed, left }: { l: LeadCard; feed: LeadFeed; left: (at: string, s: number) => number }) {
   const [pending, start] = useTransition();
+  const [featuring, startFeature] = useTransition();
   const [open, setOpen] = useState(false);
   const { customer, crm, owner } = lanes(l, feed, left);
+  const featured = feed.featuredQuoteId === l.id;
   const tone = { new: "info", contacted: "ok", overdue: "warn", stale: "muted" } as const;
   return (
     <Card id={l.id} className="scroll-mt-24 gap-0 overflow-hidden py-0">
@@ -165,6 +167,19 @@ function Lead({ l, feed, left }: { l: LeadCard; feed: LeadFeed; left: (at: strin
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
           {l.token && <Button asChild variant="outline" size="sm"><a href={`/e/${l.token}`} target="_blank" rel="noreferrer">Customer view <ArrowUpRight aria-hidden /></a></Button>}
+          {l.renders.length > 0 && (
+            <Tooltip content={featured ? "Go back to the sample photo on the site" : "Show this photo and its rendering in the site's hero slider. Only feature photos you have permission to show."}>
+              <Button
+                variant={featured ? "secondary" : "outline"} size="sm" disabled={featuring} aria-pressed={featured}
+                onClick={() => startFeature(async () => {
+                  const r = await featureLead(l.id, !featured);
+                  if (r?.error) toast.error(r.error); else toast(featured ? "Back to the sample photo" : "Featured on the site");
+                })}
+              >
+                {featuring ? <Loader2 className="animate-spin" aria-hidden /> : <Sparkles aria-hidden />} {featured ? "Featured" : "Feature on site"}
+              </Button>
+            </Tooltip>
+          )}
           {l.status !== "contacted" && (
             <Button size="sm" disabled={pending} onClick={() => start(() => markContacted(l.id))}>
               {pending ? <Loader2 className="animate-spin" aria-hidden /> : <PhoneCall aria-hidden />} Mark contacted

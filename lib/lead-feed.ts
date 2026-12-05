@@ -2,6 +2,7 @@ import { query } from "./db";
 import { crmConfigured, drillActive } from "./crm";
 import type { LeadEvent, QuoteRow } from "./leads";
 import type { Session, TenantRow } from "./auth";
+import { parseFeatured } from "./featured";
 
 export type LeadCard = {
   id: string;
@@ -24,7 +25,7 @@ export type LeadCard = {
   events: { id: number; type: string; detail: string | null; at: string }[];
 };
 
-export type LeadFeed = { leads: LeadCard[]; followUpMinutes: number; drillSecondsLeft: number; crm: boolean; now: string };
+export type LeadFeed = { leads: LeadCard[]; followUpMinutes: number; drillSecondsLeft: number; crm: boolean; now: string; featuredQuoteId: string | null };
 
 /** Everything the live Leads view polls for. Scoped to the signed-in org's tenant by the caller. */
 export async function leadFeed(t: TenantRow, session: Session): Promise<LeadFeed> {
@@ -42,6 +43,7 @@ export async function leadFeed(t: TenantRow, session: Session): Promise<LeadFeed
     drillSecondsLeft: drill,
     crm: crmConfigured(),
     now: new Date().toISOString(),
+    featuredQuoteId: parseFeatured(t.featured)?.quoteId ?? null,
     leads: quotes.map((q) => {
       const est = ests.find((e) => e.quote_id === q.id);
       const pricing = typeof est?.pricing === "string" ? JSON.parse(est.pricing) : est?.pricing;

@@ -42,12 +42,12 @@ export function normalizeHost(input: string) {
   return h;
 }
 
-export async function attachDomain(host: string): Promise<{ attached: boolean; note?: string }> {
+export async function attachDomain(host: string): Promise<{ attached: boolean; fresh?: boolean; note?: string }> {
   const c = client();
   if (!c) return { attached: false, note: "This deployment has no Vercel API token, so the domain was saved but not attached automatically." };
   try {
     await c.sdk.projects.addProjectDomain({ idOrName: c.projectId, teamId: c.teamId, requestBody: { name: host } });
-    return { attached: true };
+    return { attached: true, fresh: true };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (/already|in use|exists/i.test(msg)) return { attached: true, note: "Already attached to this project." };
@@ -61,7 +61,13 @@ export async function detachDomain(host: string) {
   await c.sdk.projects.removeProjectDomain({ idOrName: c.projectId, teamId: c.teamId, domain: host }).catch(() => undefined);
 }
 
-async function doh(name: string, type: "A" | "CNAME") {
+/** Ownership challenge: the claimant publishes a TXT record holding their claim's secret token. */
+export const CHALLENGE_LABEL = "_sb-verify";
+export function challengeValue(token: string) {
+  return `sb-verify=${token}`;
+}
+
+async function doh(name: string, type: "A" | "CNAME" | "TXT") {
   try {
     const res = await fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(name)}&type=${type}`, {
       headers: { accept: "application/dns-json" },
@@ -69,13 +75,42 @@ async function doh(name: string, type: "A" | "CNAME") {
       cache: "no-store",
     });
     const data = (await res.json()) as { Answer?: { data: string }[] };
-    return (data.Answer ?? []).map((a) => a.data.replace(/\.$/, "").toLowerCase());
+    return (data.Answer ?? []).map((a) => (type === "TXT" ? a.data.replace(/^"|"$/g, "") : a.data.replace(/\.$/, "").toLowerCase()));
   } catch {
     return [];
   }
 }
 
-export async function checkDomain(host: string): Promise<DomainCheck> {
+/** True only when the host's TXT challenge record carries this claim's token. */
+export async function ownershipProven(host: string, token: string | null | undefined) {
+  if (!token) return false;
+  return (await doh(`${CHALLENGE_LABEL}.${host}`, "TXT")).includes(challengeValue(token));
+}
+
+/** Returns whether the host is already attached to the platform's Vercel project (null: can't tell). */
+export async function projectHasDomain(host: string): Promise<boolean | null> {
+  const c = client();
+  if (!c) return null;
+  try {
+    await c.sdk.projects.getProjectDomain({ idOrName: c.projectId, domain: host, teamId: c.teamId });
+    return true;
+  } catch (err) {
+    return /not.?found|404/i.test(err instanceof Error ? err.message : String(err)) ? false : null;
+  }
+}
+
+/**
+ * `token` is this claim's secret. A domain only reports verified when its DNS
+ * points here AND the TXT challenge proves the claimant controls the zone.
+ */
+export async function checkDomain(host: string, token?: string | null): Promise<DomainCheck> {
+  const check = await checkRouting(host);
+  const owned = await ownershipProven(host, token);
+  if (!owned && token) check.records.push({ type: "TXT", name: `${CHALLENGE_LABEL}.${host}`, value: challengeValue(token) });
+  return { ...check, verified: check.verified && owned };
+}
+
+async function checkRouting(host: string): Promise<DomainCheck> {
   const c = client();
   if (c) {
     try {
@@ -115,10 +150,11 @@ export async function checkDomain(host: string): Promise<DomainCheck> {
   }
   return {
     attached: false,
-    verified: ok,
+    // Public DNS alone never verifies: going live also needs Vercel's own verification.
+    verified: false,
     misconfigured: !ok,
     records,
     mode: "public-dns",
-    note: "Checked over public DNS. Attaching to Vercel needs a Vercel API token on this deployment.",
+    note: "Checked over public DNS. Going live needs Vercel verification, which needs a Vercel API token on this deployment.",
   };
 }
