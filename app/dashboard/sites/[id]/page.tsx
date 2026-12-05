@@ -54,7 +54,7 @@ async function ContentPageContent({ params, searchParams }: { params: Promise<{ 
           <Link href={`/preview/${t.id}`} target="_blank" className="btn-ghost py-2"><ExternalLink className="size-4" aria-hidden /> Preview</Link>
         </div>
       </div>
-      {content ? <ContentEditor tenantId={t.id} content={content} hasDraft={Boolean(draft)} /> : <p className="card p-6 text-sm text-muted-foreground">No content yet.</p>}
+      {content ? <ContentEditor key={t.content_rev} tenantId={t.id} rev={t.content_rev} content={content} hasDraft={Boolean(draft)} /> : <p className="card p-6 text-sm text-muted-foreground">No content yet.</p>}
     </div>
   );
 }

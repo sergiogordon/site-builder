@@ -106,6 +106,11 @@ create table if not exists bot_blocks (
   at timestamptz not null default now()
 );
 
+alter table domains add column if not exists verify_token text;
+alter table domains drop constraint if exists domains_hostname_key;
+create unique index if not exists domains_tenant_host_idx on domains(tenant_id, hostname);
+create unique index if not exists domains_verified_host_idx on domains(hostname) where verified;
+
 alter table tenants add column if not exists labor_rate numeric not null default 0;
 alter table tenants add column if not exists markup_pct numeric not null default 0;
 alter table tenants add column if not exists supplier_name text;
@@ -174,4 +179,24 @@ create table if not exists org_flags (
   org_id text primary key,
   crm_drill_until timestamptz
 );
+
+-- Atomic daily AI allowance: one row per (key, feature, UTC day), reserved before a model is called.
+create table if not exists ai_quota (
+  key text not null,
+  feature text not null,
+  day date not null,
+  used integer not null default 0,
+  primary key (key, feature, day)
+);
+
+-- Revision counters: a save carries the revision it was based on and is refused if it moved.
+alter table tenants add column if not exists content_rev integer not null default 0;
+alter table tenants add column if not exists cost_rev integer not null default 0;
+
+-- One draft per tenant (keep the newest if older duplicates exist), so concurrent draft writers upsert instead of piling up.
+delete from site_versions a using site_versions b where a.status = 'draft' and b.status = 'draft' and a.tenant_id = b.tenant_id and (a.created_at, a.id) < (b.created_at, b.id);
+create unique index if not exists site_versions_one_draft_idx on site_versions(tenant_id) where status = 'draft';
+
+-- Durable follow-up start: claimed before the workflow is started, retried until a run id is stored.
+alter table quote_requests add column if not exists followup_claimed_at timestamptz;
 `;

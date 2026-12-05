@@ -3,6 +3,9 @@
  * so quote requests cross a real network and trust boundary.
  *
  * Every API call must carry the site-builder project's Vercel OIDC token.
+ * Production tokens get everything. Preview/development tokens (environment claim other
+ * than "production") are confined to their own preview-lead: namespace with a 1-day TTL,
+ * can't read production leads, and can't switch the outage flag.
  *   POST /leads            Idempotency-Key required. 201 new, 200 duplicate.
  *                          503 + Retry-After while an outage is switched on, or for any
  *                          single request that carries X-Simulate-Outage: 1 (the drill).
@@ -31,24 +34,29 @@ async function jwks(env) {
   return keys;
 }
 
-async function authorized(req, env) {
+// Returns { prod } for a valid token, or null. Only a token whose `environment`
+// claim is exactly "production" gets production privileges. Preview and development
+// deployments of the same project (and any token without the claim) get a sandbox:
+// their own key prefix and short TTL, no production reads, no outage switch.
+async function authorize(req, env) {
   const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   const parts = token.split(".");
-  if (parts.length !== 3) return false;
+  if (parts.length !== 3) return null;
   try {
     const header = JSON.parse(new TextDecoder().decode(b64url(parts[0])));
     const claims = JSON.parse(new TextDecoder().decode(b64url(parts[1])));
-    if (header.alg !== "RS256") return false;
+    if (header.alg !== "RS256") return null;
     const jwk = (await jwks(env)).find((k) => k.kid === header.kid);
-    if (!jwk) return false;
+    if (!jwk) return null;
     const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
     const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64url(parts[2]), new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
-    if (!ok) return false;
+    if (!ok) return null;
     const now = Math.floor(Date.now() / 1000);
     const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-    return claims.iss === env.OIDC_ISSUER && aud.includes(env.OIDC_AUDIENCE) && claims.exp > now - 30 && claims.project_id === env.OIDC_PROJECT_ID;
+    const valid = claims.iss === env.OIDC_ISSUER && aud.includes(env.OIDC_AUDIENCE) && claims.exp > now - 30 && claims.project_id === env.OIDC_PROJECT_ID;
+    return valid ? { prod: claims.environment === "production" } : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -57,8 +65,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const maskName = (n) => String(n || "").split(/\s+/).map((w, i) => (i === 0 ? w : `${w[0] || ""}.`)).join(" ");
 const maskPhone = (p) => { const d = String(p || "").replace(/\D/g, ""); return d.length >= 4 ? `•••-${d.slice(-4)}` : "•••"; };
 
-async function listLeads(env, limit = 50) {
-  const { keys } = await env.LEADS.list({ prefix: "lead:", limit: 1000 });
+async function listLeads(env, limit = 50, prefix = "lead:") {
+  const { keys } = await env.LEADS.list({ prefix, limit: 1000 });
   const items = await Promise.all(keys.map((k) => env.LEADS.get(k.name, "json")));
   return items.filter(Boolean).sort((a, b) => (a.receivedAt < b.receivedAt ? 1 : -1)).slice(0, limit);
 }
@@ -66,17 +74,22 @@ async function listLeads(env, limit = 50) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    const auth = url.pathname === "/" ? null : await authorize(req, env);
+    const prod = Boolean(auth?.prod);
+    const prefix = prod ? "lead:" : "preview-lead:";
+    const ttl = prod ? 60 * 60 * 24 * 30 : 60 * 60 * 24;
 
     if (url.pathname === "/leads" && req.method === "POST") {
-      if (!(await authorized(req, env))) return json({ error: "unauthorized" }, 401);
+      if (!auth) return json({ error: "unauthorized" }, 401);
       const key = (req.headers.get("idempotency-key") || "").slice(0, 80);
       if (!/^[A-Za-z0-9_-]{3,80}$/.test(key)) return json({ error: "Idempotency-Key header required" }, 400);
-      if (await env.LEADS.get("flag:outage")) return json({ error: "CRM temporarily unavailable" }, 503, { "retry-after": "20" });
+      // The outage switch is a production control; preview traffic neither sees nor trips it.
+      if (prod && (await env.LEADS.get("flag:outage"))) return json({ error: "CRM temporarily unavailable" }, 503, { "retry-after": "20" });
       // Outage drill: the caller marks one workspace's requests so a reviewer can
       // watch retries without interrupting anyone else's leads. Checked after
       // auth, so only the verified Vercel project can ask for it.
       if (req.headers.get("x-simulate-outage") === "1") return json({ error: "CRM temporarily unavailable (drill)" }, 503, { "retry-after": "10" });
-      const existing = await env.LEADS.get(`lead:${key}`, "json");
+      const existing = await env.LEADS.get(`${prefix}${key}`, "json");
       if (existing) return json({ id: existing.id, duplicate: true }, 200);
       let body;
       try { body = await req.json(); } catch { return json({ error: "invalid JSON" }, 400); }
@@ -93,22 +106,23 @@ export default {
         createdAt: String(body.createdAt || ""),
         receivedAt: new Date().toISOString(),
       };
-      await env.LEADS.put(`lead:${key}`, JSON.stringify(lead), { expirationTtl: 60 * 60 * 24 * 30 });
+      await env.LEADS.put(`${prefix}${key}`, JSON.stringify(lead), { expirationTtl: ttl });
       return json({ id: lead.id, duplicate: false }, 201);
     }
 
     if (url.pathname === "/leads" && req.method === "GET") {
-      if (!(await authorized(req, env))) return json({ error: "unauthorized" }, 401);
-      return json({ leads: await listLeads(env) });
+      if (!auth) return json({ error: "unauthorized" }, 401);
+      return json({ leads: await listLeads(env, 50, prefix) });
     }
 
     if (url.pathname === "/status" && req.method === "GET") {
-      if (!(await authorized(req, env))) return json({ error: "unauthorized" }, 401);
-      return json({ outage: Boolean(await env.LEADS.get("flag:outage")), drill: true });
+      if (!auth) return json({ error: "unauthorized" }, 401);
+      return json({ outage: prod && Boolean(await env.LEADS.get("flag:outage")), drill: true });
     }
 
     if (url.pathname === "/admin/outage" && req.method === "POST") {
-      if (!(await authorized(req, env))) return json({ error: "unauthorized" }, 401);
+      if (!auth) return json({ error: "unauthorized" }, 401);
+      if (!prod) return json({ error: "forbidden: production only" }, 403);
       const { on } = await req.json().catch(() => ({}));
       if (on) await env.LEADS.put("flag:outage", "1", { expirationTtl: 600 });
       else await env.LEADS.delete("flag:outage");

@@ -31,7 +31,7 @@ async function Costs({ params, searchParams }: Props) {
         </Alert>
       )}
       {/* key: every save or reset carries a new rev, so the form remounts from the database rows */}
-      <CostSheetForm key={`${sp.saved ?? "0"}:${sp.rev ?? ""}`} tenantId={t.id} items={sheet.items} laborRate={sheet.laborRate} markupPct={sheet.markupPct} supplier={sheet.supplier} />
+      <CostSheetForm key={`${sp.saved ?? "0"}:${sp.rev ?? ""}:${t.cost_rev}`} rev={t.cost_rev} tenantId={t.id} items={sheet.items} laborRate={sheet.laborRate} markupPct={sheet.markupPct} supplier={sheet.supplier} />
     </div>
   );
 }

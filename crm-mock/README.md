@@ -23,3 +23,9 @@ Worker's editor in the Cloudflare dashboard keeps them). Until then the app noti
 report `drill: true` and fails the drilled attempts itself, labeling them "simulated in the app" in the timeline.
 
 The older `POST /admin/outage {"on":true}` switch still exists and affects every caller; the app no longer uses it.
+
+**Preview vs production.** Only a token whose `environment` claim is `production` gets production privileges.
+Preview and development deployments of the same project (and tokens without the claim) are confined to a
+`preview-lead:` namespace with a one-day TTL: they can post and read their own leads, can't read production
+leads, don't see or trip the production outage flag, and get `403` on `POST /admin/outage`. Redeploy the Worker
+for this to take effect.

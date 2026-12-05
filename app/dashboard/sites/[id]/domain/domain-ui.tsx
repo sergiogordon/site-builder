@@ -33,7 +33,7 @@ export function DomainRow({ tenantId, hostname, check }: { tenantId: string; hos
           {live ? <CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden /> : <TriangleAlert className="size-4 shrink-0 text-amber-600" aria-hidden />}
           <span className="truncate font-mono text-sm">{hostname}</span>
           <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${live ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>
-            {live ? "Live" : check.attached || check.mode === "public-dns" ? "Waiting for DNS" : "Not attached"}
+            {live ? "Live" : check.attached || check.mode === "public-dns" ? "Waiting for ownership proof and DNS" : "Not attached"}
           </span>
         </div>
         <div className="flex gap-1">
@@ -41,14 +41,14 @@ export function DomainRow({ tenantId, hostname, check }: { tenantId: string; hos
             {pending ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <RefreshCcw className="size-3.5" aria-hidden />} Check again
           </button>
           <button className="rounded-md p-1.5 text-muted-foreground hover:bg-white hover:text-red-600" aria-label={`Remove ${hostname}`}
-            onClick={() => { if (confirm(`Remove ${hostname}?`)) start(() => removeDomain(tenantId, hostname)); }}>
+            onClick={() => { if (confirm(`Remove ${hostname} from this site? Only this site's claim is removed; shared platform domains are never detached.`)) start(() => removeDomain(tenantId, hostname)); }}>
             <X className="size-4" aria-hidden />
           </button>
         </div>
       </div>
       {!live && (
         <div className="px-4 py-3">
-          <p className="mb-2 text-sm">Add this at the domain&apos;s DNS provider:</p>
+          <p className="mb-2 text-sm">Add these at the domain&apos;s DNS provider. The domain does not serve this site until the TXT ownership record and DNS both check out:</p>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[28rem] text-left text-sm">
               <thead className="text-xs text-muted-foreground"><tr><th className="py-1 pr-4 font-medium">Type</th><th className="py-1 pr-4 font-medium">Name</th><th className="py-1 font-medium">Value</th></tr></thead>

@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { checkBotId } from "botid/server";
 import { z } from "zod";
-import { start } from "workflow/api";
 import { query, one, newId } from "@/lib/db";
 import { logEvent } from "@/lib/leads";
 import { SAMPLE_CONTACT, realContactAllowed } from "@/lib/demo";
 import { newEstimateToken } from "@/lib/tokens";
-import { quoteFollowUp } from "@/workflows/quote-follow-up";
+import { startFollowUp, sweepStrandedFollowUps } from "@/lib/followup";
+import { after } from "next/server";
 
 const QuoteSchema = z.object({
   tenantId: z.string().min(3).max(40),
@@ -87,14 +87,17 @@ export async function POST(req: Request) {
   }
   await logEvent(id, "received", photos ? `${photos} photo${photos === 1 ? "" : "s"} attached` : undefined);
 
-  try {
-    const run = await start(quoteFollowUp, [id]);
-    await query("update quote_requests set workflow_run_id = $1 where id = $2", [run.runId, id]);
-  } catch (err) {
-    // The lead is already saved; the dashboard shows it and the owner can still act.
-    // Mark the estimate failed so the customer's page stops waiting and says the owner will call.
-    await query("update quote_requests set estimate_status = 'failed' where id = $1", [id]);
-    await logEvent(id, "workflow_start_failed", err instanceof Error ? err.message.slice(0, 160) : undefined);
+  // The lead is saved. Start its durable follow-up with a claim, so a failed or
+  // duplicated start can never leave the lead without one (or give it two).
+  let result = await startFollowUp(id);
+  if (result === "failed") result = await startFollowUp(id).catch(() => "failed" as const);
+  if (result === "failed") {
+    // Still not running: the lead is in the dashboard, the sweeper will retry the start, and
+    // the customer's page stops waiting and says the owner will call (the estimate flips to
+    // "sent" by itself if the workflow does start later).
+    await query("update quote_requests set estimate_status = 'failed' where id = $1 and estimate_status = 'none'", [id]);
   }
+  // Pick up any earlier lead whose start never completed.
+  after(() => sweepStrandedFollowUps(5).catch(() => undefined));
   return NextResponse.json({ ok: true, id, token });
 }

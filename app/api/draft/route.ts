@@ -1,7 +1,7 @@
 import { createTextStreamResponse, Output, streamText, toTextStream } from "ai";
 import { z } from "zod";
 import { getSession, tenantForSession } from "@/lib/auth";
-import { DRAFT_SYSTEM, aiBudgetLeft, draftGatewayAvailable, draftModels, draftPrompt, saveDraft } from "@/lib/ai";
+import { DRAFT_SYSTEM, draftGatewayAvailable, draftModels, draftPrompt, reserveDraftCall, saveDraft } from "@/lib/ai";
 import { OnboardingSchema, SiteContentSchema, templateContent } from "@/lib/content";
 
 export const maxDuration = 60;
@@ -29,9 +29,9 @@ export async function POST(req: Request) {
   const ctx = { orgId: session.orgId, tenantId: t.id };
   const started = Date.now();
 
-  // Same per-organization daily cap as onboarding and "Regenerate": this route
-  // can be called on its own, so it checks for itself.
-  if (draftGatewayAvailable() && (await aiBudgetLeft(session.orgId)) <= 0) {
+  // Same daily cap as onboarding and "Regenerate", but reserved atomically
+  // before any model runs, so parallel requests can't all slip under it.
+  if (draftGatewayAvailable() && !(await reserveDraftCall(session.orgId))) {
     return new Response("Daily AI limit reached for this account.", { status: 429 });
   }
 

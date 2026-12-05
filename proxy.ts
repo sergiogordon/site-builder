@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { classifyHost } from "@/lib/hosts";
+import { classifyHost, isPlatformHost } from "@/lib/hosts";
 import { resolveTenant } from "@/lib/routing";
 
 /**
@@ -34,6 +34,11 @@ export async function proxy(request: NextRequest) {
   }
   // The customer's estimate page lives at /e/<token> on every host.
   if (url.pathname.startsWith("/e/")) return NextResponse.next({ request: { headers } });
+  // A custom host in the platform's own namespace is never a tenant's, whatever a stale row says.
+  if (info.kind === "custom" && isPlatformHost(info.host)) {
+    return NextResponse.rewrite(new URL("/not-found", url), { request: { headers } });
+  }
+  // Custom domains route only while a verified claim exists (resolveTenant reads the database for them).
   const hit = await resolveTenant(info);
   if (!hit) {
     return NextResponse.rewrite(new URL("/not-found", url), { request: { headers } });

@@ -6,6 +6,15 @@ import { query, newId } from "./db";
  * If RESEND_API_KEY and EMAIL_FROM are set and the business has an email,
  * the same message also goes out by email.
  */
+export class EmailDeliveryError extends Error {}
+
+/**
+ * `opts.final`: this is the caller's last chance (last workflow attempt, or a
+ * request that can't retry). An email failure then falls back to the in-app
+ * inbox, where the row already is, instead of throwing, so a provider outage can
+ * never lose the notice or fail the step that carries a priced estimate. Before
+ * the last attempt it throws EmailDeliveryError so the step retries.
+ */
 export async function notifyOwner(input: {
   tenantId: string;
   quoteId: string;
@@ -13,7 +22,7 @@ export async function notifyOwner(input: {
   to: string | null;
   subject: string;
   body: string;
-}): Promise<"inbox" | "email" | "duplicate"> {
+}, opts: { final?: boolean } = {}): Promise<"inbox" | "email" | "duplicate"> {
   const viaEmail = Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM && input.to);
   // Inbox-only messages are delivered the moment the row exists. Email rows
   // stay undelivered until the provider confirms, so a retry after a provider
@@ -32,16 +41,24 @@ export async function notifyOwner(input: {
   }
   if (!viaEmail) return "inbox";
   // The provider's Idempotency-Key makes a resend after an ambiguous failure safe.
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-      "Content-Type": "application/json",
-      "Idempotency-Key": `${input.quoteId}:${input.kind}`,
-    },
-    body: JSON.stringify({ from: process.env.EMAIL_FROM, to: input.to, subject: input.subject, text: input.body }),
-  });
-  if (!res.ok) throw new Error(`Email provider returned ${res.status}`);
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": `${input.quoteId}:${input.kind}`,
+      },
+      body: JSON.stringify({ from: process.env.EMAIL_FROM, to: input.to, subject: input.subject, text: input.body }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) throw new EmailDeliveryError(`Email provider returned ${res.status}`);
+  } catch (err) {
+    if (!opts.final) throw err instanceof EmailDeliveryError ? err : new EmailDeliveryError(err instanceof Error ? err.message : "email send failed");
+    // Out of retries: the message stays in the in-app inbox and is marked delivered there.
+    await query("update outbox set delivered_via = 'inbox', delivered_at = now() where quote_id = $1 and kind = $2", [input.quoteId, input.kind]);
+    return "inbox";
+  }
   await query("update outbox set delivered_at = now() where quote_id = $1 and kind = $2", [input.quoteId, input.kind]);
   return "email";
 }

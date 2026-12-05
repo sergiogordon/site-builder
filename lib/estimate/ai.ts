@@ -1,5 +1,6 @@
 import { generateText, Output } from "ai";
 import { query, newId } from "@/lib/db";
+import { reserveAiCall } from "@/lib/quota";
 import type { TradeProfile } from "@/lib/trades";
 import type { CostItem } from "./pricing";
 import { draftSchema, tidyDraft, type EstimateDraft } from "./types";
@@ -34,12 +35,9 @@ export const RENDER_FALLBACK = () => process.env.AI_RENDER_FALLBACK_MODEL || "go
  */
 export const DAILY_ESTIMATE_AI_LIMIT_PER_ORG = Number(process.env.DAILY_ESTIMATE_AI_LIMIT_PER_ORG) || 90;
 
-export async function estimateBudgetLeft(orgId: string) {
-  const rows = await query<{ n: number }>(
-    "select count(*)::int as n from ai_generations where org_id = $1 and feature = 'estimate' and created_at > now() - interval '1 day'",
-    [orgId],
-  );
-  return DAILY_ESTIMATE_AI_LIMIT_PER_ORG - (rows[0]?.n ?? 0);
+/** Reserves one estimate model call (org allowance, plus the shared sandbox pool) atomically, before the call is made. */
+export function reserveEstimateCall(orgId: string) {
+  return reserveAiCall(orgId, "estimate", DAILY_ESTIMATE_AI_LIMIT_PER_ORG);
 }
 
 export function gatewayAvailable() {
@@ -83,7 +81,7 @@ export async function readAndScope(input: {
   if (!gatewayAvailable()) {
     return { draft: templateDraft(input), source: "template", model: null, ms: Date.now() - started, reason: "AI Gateway not configured" };
   }
-  if ((await estimateBudgetLeft(input.ctx.orgId)) <= 0) {
+  if (!(await reserveEstimateCall(input.ctx.orgId))) {
     return { draft: templateDraft(input), source: "template", model: null, ms: Date.now() - started, reason: "Daily estimate AI limit reached" };
   }
   try {
@@ -124,9 +122,10 @@ export type RenderResult = { bytes: Uint8Array; contentType: string; model: stri
 /** Redraws the customer's own photo with the plan applied. One retry on a second model. */
 export async function renderConcept(input: { photo: Photo; prompt: string; ctx: { orgId: string; tenantId: string } }): Promise<RenderResult> {
   if (!gatewayAvailable()) return { error: "AI Gateway not configured" };
-  if ((await estimateBudgetLeft(input.ctx.orgId)) <= 0) return { error: "Daily estimate AI limit reached" };
   let last = "no image returned";
   for (const model of [RENDER_MODEL(), RENDER_FALLBACK()]) {
+    // Every model call, including the fallback attempt, is reserved before it runs.
+    if (!(await reserveEstimateCall(input.ctx.orgId))) return { error: "Daily estimate AI limit reached" };
     const started = Date.now();
     try {
       const res = await generateText({

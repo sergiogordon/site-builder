@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { NextResponse, after } from "next/server";
+import { requireAdmin } from "@/lib/admin-auth";
 import { generateText } from "ai";
 import { DEMO_ORG_ID } from "@/lib/auth";
 import { one, query, newId } from "@/lib/db";
@@ -14,13 +15,17 @@ import type { TenantRow } from "@/lib/auth";
 export const maxDuration = 300;
 
 /**
- * Preview deployments only (they sit behind Vercel Authentication): runs the
+ * Preview deployments only, and only with the ADMIN_SECRET (Bearer): runs the
  * real estimate pipeline once against AI Gateway and reports models, timings
  * and errors as JSON. `?make=before` first asks the image model for a plain
  * "before" yard photo, so the before/after pair is a true edit of one image.
  */
 export async function GET(req: Request) {
   if (process.env.VERCEL_ENV !== "preview" && process.env.NODE_ENV === "production") return NextResponse.json({ error: "not found" }, { status: 404 });
+  // Preview deployments sit behind Vercel Authentication, but that is not app-level
+  // auth: anyone with preview access could otherwise spend AI Gateway credit.
+  const denied = requireAdmin(req);
+  if (denied) return denied;
   const url = new URL(req.url);
   // ?id=<run>: read a stored result. ?async=1: start a run in the background and
   // return its id at once (model calls can outlast a caller's timeout).

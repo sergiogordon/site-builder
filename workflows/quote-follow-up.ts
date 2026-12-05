@@ -96,6 +96,7 @@ async function recordStart(quoteId: string) {
 
 async function notifyOwnerStep(quoteId: string) {
   "use step";
+  const meta = getStepMetadata();
   const { quoteWithTenant, logEvent } = await import("@/lib/leads");
   const { notifyOwner } = await import("@/lib/notify");
   const q = await quoteWithTenant(quoteId);
@@ -118,9 +119,11 @@ async function notifyOwnerStep(quoteId: string) {
     ]
       .filter(Boolean)
       .join("\n"),
-  });
+  }, { final: meta.attempt > notifyOwnerStep.maxRetries });
   if (via !== "duplicate") await logEvent(quoteId, "owner_notified", via === "email" ? "by email and in-app inbox" : "in-app inbox");
 }
+
+notifyOwnerStep.maxRetries = 3;
 
 async function scopeFromPhotos(quoteId: string) {
   "use step";
@@ -241,9 +244,10 @@ async function priceFromCostSheet(quoteId: string) {
 
 async function sendEstimate(quoteId: string) {
   "use step";
+  const meta = getStepMetadata();
   const { quoteWithTenant, logEvent } = await import("@/lib/leads");
   const { query } = await import("@/lib/db");
-  const { notifyOwner } = await import("@/lib/notify");
+  const { notifyOwner, EmailDeliveryError } = await import("@/lib/notify");
   const { realContactAllowed } = await import("@/lib/demo");
   const { siteUrl } = await import("@/lib/hosts");
 
@@ -251,7 +255,15 @@ async function sendEstimate(quoteId: string) {
   if (!q) throw new FatalError(`Quote ${quoteId} not found`);
   const base = siteUrl(q.t.slug).replace(/\/s\/[^/]+$/, "");
   const link = `${base.startsWith("http") ? base : ""}/e/${q.token}`;
+  // The estimate is priced and its page is ready, so mark it sent FIRST. An email
+  // problem below can then only affect the email, never hide the estimate or turn
+  // it into "the owner will call".
+  const rows = await query<{ created_at: string; estimate_sent_at: string }>(
+    "update quote_requests set estimate_status = 'sent', estimate_sent_at = coalesce(estimate_sent_at, now()) where id = $1 returning created_at, estimate_sent_at",
+    [quoteId],
+  );
   // The outbox row is unique per (quote, kind): a retried step cannot send a second estimate.
+  // On the last attempt an email failure falls back to the in-app inbox instead of failing the step.
   const via = await notifyOwner({
     tenantId: q.tenant_id,
     quoteId,
@@ -259,16 +271,17 @@ async function sendEstimate(quoteId: string) {
     to: realContactAllowed() ? q.email : null,
     subject: `Your estimate from ${q.t.business_name.replace(/\s*\(demo\)\s*/i, "")}`,
     body: `Hi ${q.name.split(" ")[0]},\n\nThanks for sending photos. Your estimate is ready, with every line priced:\n${link}\n\nIt's a first estimate from your photos. We'll confirm the final price when we see the job in person.`,
+  }, { final: meta.attempt > sendEstimate.maxRetries }).catch(async (err) => {
+    // Retry only email failures; anything else is a real error for the workflow to surface.
+    if (err instanceof EmailDeliveryError) throw new RetryableError(err.message, { retryAfter: 5_000 });
+    throw err;
   });
-  const rows = await query<{ created_at: string; estimate_sent_at: string }>(
-    "update quote_requests set estimate_status = 'sent', estimate_sent_at = coalesce(estimate_sent_at, now()) where id = $1 returning created_at, estimate_sent_at",
-    [quoteId],
-  );
   if (via === "duplicate") return;
   const ms = rows[0] ? new Date(rows[0].estimate_sent_at).getTime() - new Date(rows[0].created_at).getTime() : 0;
   const s = Math.max(1, Math.round(ms / 1000));
   await logEvent(quoteId, "estimate_sent", `${s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`} after the request · ${via === "email" ? "by email" : "estimate page (demo: no email sent)"}`);
 }
+sendEstimate.maxRetries = 3;
 
 async function recordRenderFailed(quoteId: string, index: number) {
   "use step";
@@ -352,6 +365,7 @@ async function recordContacted(quoteId: string) {
 /** Returns false if the owner already marked it contacted. */
 async function markOverdueAndNudge(quoteId: string) {
   "use step";
+  const meta = getStepMetadata();
   const { quoteWithTenant, logEvent } = await import("@/lib/leads");
   const { notifyOwner } = await import("@/lib/notify");
   const { query } = await import("@/lib/db");
@@ -367,10 +381,12 @@ async function markOverdueAndNudge(quoteId: string) {
     to: null,
     subject: `Reminder: ${q.name} is still waiting for a call`,
     body: `${q.name} (${q.phone}) asked for a quote and hasn't been called yet. Call them back, then mark it contacted in the dashboard.`,
-  });
+  }, { final: meta.attempt > markOverdueAndNudge.maxRetries });
   if (via !== "duplicate") await logEvent(quoteId, "overdue_nudge");
   return true;
 }
+
+markOverdueAndNudge.maxRetries = 3;
 
 async function closeAsStale(quoteId: string) {
   "use step";

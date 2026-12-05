@@ -1,6 +1,8 @@
 import { generateText, Output } from "ai";
 import { SiteContentSchema, templateContent, type OnboardingAnswers, type SiteContent } from "./content";
 import { query, newId } from "./db";
+import { quotaLeft, reserveAiCall } from "./quota";
+import { replaceDraft } from "./versions";
 
 export type DraftResult = {
   content: SiteContent;
@@ -37,26 +39,25 @@ export function draftGatewayAvailable() {
   return process.env.AI_FORCE_FALLBACK !== "1" && Boolean(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL);
 }
 
-/** Replaces any unpublished draft for the tenant and records where it came from. */
+/** Replaces any unpublished draft for the tenant (one atomic statement) and records where it came from. */
 export async function saveDraft(ctx: { orgId: string; tenantId: string }, r: DraftResult, tokens?: { input?: number; output?: number }) {
-  await query("delete from site_versions where tenant_id = $1 and status = 'draft'", [ctx.tenantId]);
-  await query("insert into site_versions (id, tenant_id, content_json, status, source) values ($1,$2,$3,'draft',$4)", [
-    newId("v"), ctx.tenantId, JSON.stringify(r.content), r.source === "ai" ? `ai:${r.model ?? ""}` : "template",
-  ]);
+  await replaceDraft(ctx.tenantId, JSON.stringify(r.content), r.source === "ai" ? `ai:${r.model ?? ""}` : "template");
   await logGeneration(ctx, r, r.source === "ai", tokens?.input, tokens?.output);
 }
 
 export const DAILY_AI_LIMIT_PER_ORG = 12;
 
+/** Read-only peek for friendly early errors. The real gate is reserveDraftCall, taken right before a model runs. */
 export async function aiBudgetLeft(orgId: string) {
-  const rows = await query<{ n: number }>(
-    // Only site drafting counts here. Estimate calls from public leads have their
-    // own allowance (lib/estimate/ai.ts), so customer traffic can't lock the
-    // owner out of drafting a site.
-    "select count(*)::int as n from ai_generations where org_id = $1 and feature = 'draft' and created_at > now() - interval '1 day'",
-    [orgId],
-  );
-  return DAILY_AI_LIMIT_PER_ORG - (rows[0]?.n ?? 0);
+  return quotaLeft(orgId, "draft", DAILY_AI_LIMIT_PER_ORG);
+}
+
+/**
+ * Atomically reserves one drafting call (the org's allowance, plus the shared
+ * pool for anonymous sandboxes). Call it immediately before generating.
+ */
+export function reserveDraftCall(orgId: string) {
+  return reserveAiCall(orgId, "draft", DAILY_AI_LIMIT_PER_ORG);
 }
 
 /**
@@ -79,6 +80,8 @@ export async function draftSite(a: OnboardingAnswers, ctx: { orgId: string; tena
   let result: DraftResult;
   if (!canCallGateway || process.env.AI_FORCE_FALLBACK === "1") {
     result = { content: templateContent(a), source: "template", ms: Date.now() - started, reason: "AI Gateway not configured" };
+  } else if (!(await reserveDraftCall(ctx.orgId))) {
+    result = { content: templateContent(a), source: "template", ms: Date.now() - started, reason: "Daily AI limit reached" };
   } else {
     try {
       const res = await generateText({

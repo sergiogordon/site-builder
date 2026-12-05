@@ -120,6 +120,7 @@ function Failed({ view }: { view: EstimateView }) {
 function Ready({ view, setView, first, demo }: { view: EstimateView; setView: (v: EstimateView) => void; first: string; demo: boolean }) {
   const { draft, pricing } = view;
   const [booking, setBooking] = useState(false);
+  const [bookError, setBookError] = useState<string | null>(null);
   const top = useRef<HTMLDivElement>(null);
   if (!draft || !pricing) return null;
   // Pair by source index, not position: if one photo's rendering failed, the others still line up with their own photo.
@@ -128,9 +129,13 @@ function Ready({ view, setView, first, demo }: { view: EstimateView; setView: (v
 
   async function book() {
     setBooking(true);
+    setBookError(null);
     try {
       const res = await fetch(`/api/estimate/${view.token}/accept`, { method: "POST" });
       if (res.ok) setView({ ...view, acceptedAt: new Date().toISOString() });
+      else setBookError(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? "That didn't go through. Please try again or call us.");
+    } catch {
+      setBookError("That didn't go through. Please try again or call us.");
     } finally {
       setBooking(false);
     }
@@ -244,6 +249,7 @@ function Ready({ view, setView, first, demo }: { view: EstimateView; setView: (v
                   {booking ? <Loader2 className="animate-spin" aria-hidden /> : <CalendarCheck aria-hidden />} Book my free site visit
                 </Button>
               )}
+              {bookError && <p role="alert" className="text-sm text-red-700">{bookError}</p>}
               <Button asChild variant="outline" size="lg" className="w-full"><a href={tel}><Phone aria-hidden /> Call {view.business.phone}</a></Button>
               <p className="pt-1 text-center text-xs text-muted-foreground">{view.business.name} · {view.business.area}</p>
             </CardContent>

@@ -47,6 +47,23 @@ export function classifyHost(rawHost: string | null | undefined): HostInfo {
 }
 
 /**
+ * True for any hostname the platform itself owns or serves: the root domain and
+ * everything under it, deployment URLs, localhost, Vercel's DNS targets, and any
+ * extra hostnames listed in PLATFORM_DOMAINS (comma separated, each also covers
+ * its subdomains). Tenants may never claim these as custom domains.
+ */
+export function isPlatformHost(rawHost: string, env: NodeJS.ProcessEnv = process.env) {
+  const host = rawHost.toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
+  const roots = [
+    rootDomain(),
+    ...(env.PLATFORM_DOMAINS ?? "").split(",").map((d) => d.trim().toLowerCase()),
+    "localhost", "vercel.app", "vercel.dev", "vercel.com", "vercel-dns.com", "vercel-dns-0.com",
+  ].filter(Boolean);
+  if (/^[\d.]+$/.test(host) || host.includes(":")) return true; // IP literals
+  return roots.some((r) => host === r || host.endsWith(`.${r}`));
+}
+
+/**
  * Slugs that have their own <slug>.<root> DNS records. There is no wildcard
  * certificate (DNS is on Cloudflare), so every other site is shown and linked by
  * path (/s/<slug> on the root domain), which resolves through the database.

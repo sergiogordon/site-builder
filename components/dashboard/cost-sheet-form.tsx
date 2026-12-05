@@ -13,7 +13,7 @@ import { money } from "@/lib/utils";
 
 type Row = CostItem & { key: string };
 
-export function CostSheetForm({ tenantId, items, laborRate, markupPct, supplier }: { tenantId: string; items: CostItem[]; laborRate: number; markupPct: number; supplier: string }) {
+export function CostSheetForm({ tenantId, items, laborRate, markupPct, supplier, rev }: { tenantId: string; items: CostItem[]; laborRate: number; markupPct: number; supplier: string; rev: number }) {
   const [state, action] = useActionState(saveCostSheet.bind(null, tenantId), undefined);
   const [rows, setRows] = useState<Row[]>(() => items.map((i) => ({ ...i, key: i.sku })));
   const [rate, setRate] = useState(laborRate);
@@ -31,6 +31,8 @@ export function CostSheetForm({ tenantId, items, laborRate, markupPct, supplier 
   return (
     <form action={action} className="space-y-4">
       <input type="hidden" name="rows" value={rows.length} />
+      {/* The sheet revision this form was loaded from; a save based on an older one is refused. */}
+      <input type="hidden" name="rev" value={rev} />
       <Card>
         <CardHeader>
           <CardTitle>Rates</CardTitle>

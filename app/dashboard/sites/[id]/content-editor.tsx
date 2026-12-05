@@ -33,13 +33,15 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-export function ContentEditor({ tenantId, content, hasDraft }: { tenantId: string; content: SiteContent; hasDraft: boolean }) {
+export function ContentEditor({ tenantId, content, hasDraft, rev }: { tenantId: string; content: SiteContent; hasDraft: boolean; rev: number }) {
   const [state, action] = useActionState(saveContent.bind(null, tenantId), undefined);
   const [services, setServices] = useState(content.services.map((s, i) => ({ ...s, key: i })));
   const [faq, setFaq] = useState(content.faq.map((f, i) => ({ ...f, key: i })));
 
   return (
     <form action={action} className="space-y-4 pb-24">
+      {/* The revision this editor was loaded from; a save based on an older one is refused. */}
+      <input type="hidden" name="rev" value={state?.rev ?? rev} />
       <Section title="Hero">
         <Field label="Headline" name="headline" value={content.headline} max={80} />
         <Field label="Subhead" name="subhead" value={content.subhead} max={220} rows={2} />
