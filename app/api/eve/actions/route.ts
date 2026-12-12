@@ -9,6 +9,7 @@ import { eveQuoteKey, verifyEveActionToken } from "@/lib/eve-actions";
 import { loadMediaBytes } from "@/lib/estimate/media";
 import { renderDesignOnPhoto } from "@/lib/estimate/design-render";
 import { signEveConcept } from "@/lib/estimate/eve-concept";
+import { ContactSchema } from "@/lib/contact";
 import { submitQuote } from "@/lib/quote-submit";
 import { treatmentFor } from "@/lib/trades";
 
@@ -27,6 +28,9 @@ const Body = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("submit"), photoIds: z.array(PHOTO).max(4).default([]), note: z.string().trim().max(300).optional(),
     design: DESIGN,
+    // Optional: only what the homeowner typed in chat. Checked field by field below.
+    name: z.string().trim().max(80).optional(), phone: z.string().trim().max(24).optional(),
+    email: z.string().trim().max(120).optional(), address: z.string().trim().max(160).optional(),
   }),
 ]);
 const json = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
@@ -73,13 +77,22 @@ export async function POST(req: Request) {
     );
     if (owned.length !== mediaIds.length) return json({ error: "I couldn't find all of your photos. Please upload them again." }, 400);
   }
-  const idempotencyKey = eveQuoteKey(claims.session, { design: renderSignature(design), photoIds: mediaIds, note: body.note });
+  // Contact details shared in chat are optional, but anything given has to be usable.
+  const contact: { name?: string; phone?: string; email?: string; address?: string } = {};
+  for (const field of ["name", "phone", "email", "address"] as const) {
+    const value = body[field];
+    if (!value) continue;
+    const checked = ContactSchema.shape[field].safeParse(value);
+    if (!checked.success) return json({ ok: false, error: `${checked.error.issues[0]?.message ?? `Please check the ${field}.`} Ask the homeowner to confirm it.` }, 400);
+    contact[field] = checked.data;
+  }
+  const idempotencyKey = eveQuoteKey(claims.session, { design: renderSignature(design), photoIds: mediaIds, note: body.note, contact });
   const live = await one<{ content_json: { services?: { name: string }[] } }>(
     "select content_json from site_versions where tenant_id = $1 and status = 'published' order by published_at desc limit 1", [tenant.id]);
   const service = conciergeService(live?.content_json?.services?.map((s) => s.name) ?? []);
   const message = [designBrief(design), body.note ? `Homeowner note: ${body.note}` : ""].filter(Boolean).join("\n\n").slice(0, 800);
   const result = await submitQuote({
-    tenantId: tenant.id, services: service ? [service] : undefined, message, mediaIds, design,
+    tenantId: tenant.id, services: service ? [service] : undefined, message, mediaIds, design, ...contact,
     idempotencyKey, evePhotoVisitor: claims.visitor,
   });
   if (!result.ok) return json({ ok: false, error: result.error }, result.status);

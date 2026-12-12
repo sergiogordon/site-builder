@@ -1,7 +1,7 @@
 /**
  * Host classification shared by proxy.ts and server code.
  *  - root:   the platform's own domain (marketing + presentation, path-mode demo)
- *  - app:    app.<root> (agency dashboard; the only host that sets auth cookies)
+ *  - app:    app.<root> (legacy app host; the only host that sets auth cookies)
  *  - tenant: <slug>.<root>
  *  - custom: any other hostname (a business's own domain)
  */
@@ -93,12 +93,6 @@ export function siteUrl(slug: string, customHost?: string | null) {
   if (root && SUBDOMAIN_SLUGS.has(slug)) return `https://${slug}.${root}`;
   if (root) return `https://${root}/s/${slug}`;
   return `/s/${slug}`;
-}
-
-export function appUrl(path = "/dashboard") {
-  if (usePathMode()) return path;
-  const root = rootDomain();
-  return root ? `https://app.${root}${path}` : path;
 }
 
 export function rootUrl(path = "/") {

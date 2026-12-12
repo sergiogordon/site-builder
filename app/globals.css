@@ -92,7 +92,7 @@
   --color-lime: var(--lime);
   --color-warn: var(--warn);
   --color-ok: var(--ok);
-  /* Legacy aliases still used by a few dashboard pages. */
+  /* Legacy aliases. */
   --color-ink: var(--foreground);
   --color-line: var(--border);
   --color-panel: var(--muted);
@@ -219,7 +219,7 @@
 }
 
 /* A field folio for the proposal, independent of the five tenant palettes. */
-.proposal, .workspace, .entry-sheet {
+.proposal, .entry-sheet {
   --background:#f8f8f4; --foreground:#172e29; --card:#fffefa; --card-foreground:#172e29;
   --muted:#eeefe9; --muted-foreground:#535f59; --border:#d3d9cf; --input:#c8d0c7;
   --primary:#203f35; --primary-foreground:#fffdf5; --brand:#39664b; --brand-soft:#e8efe3;
@@ -249,13 +249,9 @@
 .engineering-notes summary span {display:inline-block;font-weight:400;color:var(--muted-foreground);font-size:.85rem;margin-inline-start:1rem}
 .skip-link {position:fixed;z-index:80;top:.6rem;left:.6rem;padding:.65rem 1rem;background:white;color:#182923;border:1px solid currentColor;border-radius:.25rem;transform:translateY(-180%)}
 .skip-link:focus {transform:none}
-.workspace {min-height:100dvh}
-.workspace .card {border-radius:.55rem;box-shadow:0 2px 5px -4px #1e30264d}
 .work-heading {font-size:clamp(1.7rem,3.1vw,2.65rem);font-weight:560;letter-spacing:-.047em;line-height:1.15;text-wrap:balance}
 .work-h2 {font-size:clamp(1.25rem,2.3vw,1.8rem);font-weight:560;letter-spacing:-.03em}
-.workspace .card > h2,.workspace [data-slot=card-title] {letter-spacing:-.024em}
 .work-top {border-bottom:1px solid var(--border);background:#fffef9f5}
-.workspace .work-stats {border-block:1px solid var(--border);gap:0}
 .work-stats>div {padding:1rem 1.15rem;border-left:1px solid var(--border)}
 .work-stats>div:nth-child(odd){border-left:none}
 @media (min-width:64rem){.work-stats>div:not(:first-child){border-left:1px solid var(--border)}}
@@ -275,7 +271,7 @@
 @media (prefers-reduced-motion:no-preference) {
   .folio-enter,.work-enter,.trade-enter {animation:folio-entry .32s ease-out both}
   .work-enter {animation-duration:.20s}
-  .quote-sheet button,.workspace button,.workspace nav a,.proposal a {transition:background-color .15s,color .15s,border-color .15s,box-shadow .15s}
+  .quote-sheet button,.proposal a {transition:background-color .15s,color .15s,border-color .15s,box-shadow .15s}
   @keyframes folio-entry{from{opacity:.72;transform:translateY(4px)}to{opacity:1;transform:none}}
 }
 @media (prefers-reduced-motion: reduce) {
@@ -286,7 +282,6 @@
 @media (max-width:39.99rem) {
   .trade-site header a[data-slot=button] {max-width:9rem;height:auto;min-height:2.6rem;white-space:normal;text-align:center;line-height:1.15;padding:.45rem .7rem}
   .trade-site header>div {gap:.6rem}
-  .workspace nav a {min-height:2.75rem}
   .work-stats>div {padding:.75rem .6rem}
 }
 
@@ -346,3 +341,15 @@
 .plan-in { animation: plan-in .5s cubic-bezier(.2, .7, .2, 1) both; }
 @keyframes plan-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .plan-in { animation: none; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .eve-send-ready:enabled {
+    animation: eve-send-halo 1.4s ease-out 3;
+  }
+
+  @keyframes eve-send-halo {
+    0% { box-shadow: 0 0 0 0 transparent; }
+    24% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 38%, transparent); }
+    100% { box-shadow: 0 0 0 9px transparent; }
+  }
+}

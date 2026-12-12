@@ -65,7 +65,9 @@ function Header({ site, treatment, preview }: P) {
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-2 md:ml-0">
             <a href={tel(t.phone)} className="hidden items-center gap-1.5 text-sm font-medium lg:flex"><Phone className="size-4 text-brand" aria-hidden /> {t.phone}</a>
-            <QuoteCta size="default"><span className="sm:hidden">Estimate</span><span className="hidden sm:inline">{site.content.cta.button}</span></QuoteCta>
+            {hasLandscapePlanner(site, preview) ? (
+              <Button asChild variant="brand"><a href="#eve">Design with Eve <ArrowUpRight aria-hidden /></a></Button>
+            ) : <QuoteCta size="default"><span className="sm:hidden">Estimate</span><span className="hidden sm:inline">{site.content.cta.button}</span></QuoteCta>}
           </div>
         </div>
       </header>
@@ -360,7 +362,7 @@ export function Storefront({ site, preview = false }: { site: PublishedSite; pre
     <div data-brazos={site.tenant.id === 't_demo_brazos' || undefined} data-theme={treatment} className="trade-site min-h-dvh bg-background text-foreground">
       <Header {...props} />
       <main id="top" tabIndex={-1} className="outline-none">
-        {site.tenant.id === "t_demo_brazos" ? <section className="brazos-cover"><Image src="/showcase/brazos-hero.webp" alt="Oak-shaded Texas garden with a limestone path" fill preload sizes="100vw" className="object-cover"/><div className="brazos-caption"><p className="field-label">LANDSCAPE DESIGN & CARE · {site.tenant.service_area}</p><h1 className="font-serif">{site.content.headline}</h1><p>{site.content.subhead}</p><div className="field-actions"><QuoteCta>Get an estimate for my yard</QuoteCta><a className="field-link" href={preview ? '#how' : '#quote'}>{preview ? 'Our process' : 'Plan with a designer'} <ArrowRight size={16}/></a></div></div></section> : treatment === "landscaping" ? <LandscapeHero {...props} /> : treatment === "plumbing" ? <PhotoHero {...props} /> : <SplitHero {...props} />}
+        {site.tenant.id === "t_demo_brazos" ? <section className="brazos-cover"><Image src="/showcase/brazos-hero.webp" alt="Oak-shaded Texas garden with a limestone path" fill preload sizes="100vw" className="object-cover"/><div className="brazos-caption"><p className="field-label">LANDSCAPE DESIGN & CARE · {site.tenant.service_area}</p><h1 className="font-serif">{site.content.headline}</h1><p>{site.content.subhead}</p><div className="field-actions">{preview ? <QuoteCta>Get an estimate for my yard</QuoteCta> : <Button asChild variant="brand" size="lg"><a href="#eve">Design with Eve <ArrowUpRight aria-hidden /></a></Button>}<a className="field-link" href={preview ? '#how' : '#quote'}>{preview ? 'Our process' : 'Use the guided planner'} <ArrowRight size={16}/></a></div></div></section> : treatment === "landscaping" ? <LandscapeHero {...props} /> : treatment === "plumbing" ? <PhotoHero {...props} /> : <SplitHero {...props} />}
         {site.tenant.id === 't_demo_brazos' ? <><Services {...props} /><HowItWorks {...props} /></> : <><HowItWorks {...props} /><Services {...props} /></>}
         {site.tenant.id === 't_demo_brazos' && <section className="brazos-comparison"><div><p className="field-label">THE YARD STUDY</p><h2 className="font-serif">Before the first shovel.</h2><p>Explore an original photo beside an illustrative concept. Drag the handle or use the arrow keys to compare.</p></div><Compare before={BRAZOS_DEMO_PAIR.src} after={BRAZOS_DEMO_PAIR.after} alt="The front yard of a modern home"/></section>}
         <About {...props} />

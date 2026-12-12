@@ -1,72 +1,42 @@
-import { createHook, sleep, FatalError } from "workflow";
+import { createHook, sleep } from "workflow";
 import { contactedToken } from "@/lib/tokens";
-import { displayBusinessName } from "@/lib/business-name";
+import { recordStart, notifyOwnerStep, recordWaiting, recordContacted, markOverdueAndNudge, closeAsStale } from "./steps/owner";
+import { scopeFromPhotos, priceFromCostSheet, sendEstimate, markEstimateFailed } from "./steps/estimate";
+import { drawConcept, recordRenderFailed } from "./steps/render";
 
-/**
- * One durable run per lead (Vercel Workflow). This is the product.
- *
- *   lead saved
- *    ├─ notify the owner
- *    ├─ instant estimate
- *    │    read the photos (vision)  ->  draw concepts of the customer's own yard
- *    │    ->  price every line from the owner's cost sheet  ->  send it
- *    └─ wait for "contacted" OR the follow-up window, whichever is first
- *         -> window passed: mark overdue + nudge the owner -> wait again -> stale
- *
- * Why Workflow and not a queue plus cron: each step's result is recorded, so a
- * crash, a deploy, or a slow image model resumes from the last
- * finished step. The customer never gets two estimates, and the wait costs nothing whether it is two minutes or two days.
- */
+// The request has already committed the lead. This run owns the work after submission.
 export async function quoteFollowUp(quoteId: string) {
   "use workflow";
 
-  // Slide 3 · Step 3: Run the first durable step for the lead ID passed by the quote route.
   const { followUpMinutes, wantsEstimate, needsFollowUp } = await recordStart(quoteId);
-
-  if (needsFollowUp === false) {
-    await notifyOwnerStep(quoteId);
-    if (wantsEstimate) await instantEstimate(quoteId).catch(() => markEstimateFailed(quoteId));
-    return { quoteId, outcome: "demo-complete" };
-  }
-
-  // Created first so "Mark contacted" resumes this run at any point, even mid-estimate.
-  const contacted = createHook<{ by: string }>({ token: contactedToken(quoteId) });
-  const contactedP = contacted.then(() => "contacted" as const);
-
+  // Register before notification so even an immediate callback can resume this run.
+  const contact = needsFollowUp ? createHook<{ by: string }>({ token: contactedToken(quoteId) }) : null;
   await notifyOwnerStep(quoteId);
 
-  // Decision: the estimate also runs alongside, not before, the follow-up. A
-  // slow model must not delay the callback timer or the owner's "Mark
-  // contacted". The estimate is best-effort and the follow-up is not: if any
-  // estimate step exhausts its retries, the estimate is marked failed (the
-  // customer page says the owner will call) and the follow-up carries on.
-  const estimate = wantsEstimate ? instantEstimate(quoteId).catch(() => markEstimateFailed(quoteId)) : Promise.resolve();
-  // Background work the run finishes before it ends, whichever way it ends.
-  const settle = () => Promise.all([estimate]);
+  // The callback clock and the estimate run independently. Wait for both before exiting.
+  const [outcome] = await Promise.all([
+    contact ? monitorContact(quoteId, followUpMinutes, contact.then(() => "contacted" as const)) : "demo-complete",
+    wantsEstimate ? instantEstimate(quoteId).catch(() => markEstimateFailed(quoteId)) : undefined,
+  ]);
+  return { quoteId, outcome };
+}
 
-  await recordWaiting(quoteId, followUpMinutes);
-  const first = await Promise.race([contactedP, sleep(`${followUpMinutes}m`).then(() => "timeout" as const)]);
-  if (first === "contacted") {
+async function monitorContact(quoteId: string, minutes: number, contacted: Promise<"contacted">) {
+  const wait = (duration: number) => Promise.race([
+    contacted, sleep(`${duration}m`).then(() => "timeout" as const),
+  ]);
+  await recordWaiting(quoteId, minutes);
+  if (await wait(minutes) === "contacted") {
     await recordContacted(quoteId);
-    await settle();
-    return { quoteId, outcome: "contacted" };
+    return "contacted";
   }
-
-  const stillOpen = await markOverdueAndNudge(quoteId);
-  if (!stillOpen) {
-    await settle();
-    return { quoteId, outcome: "contacted" };
-  }
-
-  const second = await Promise.race([contactedP, sleep(`${followUpMinutes * 3}m`).then(() => "timeout" as const)]);
-  if (second === "contacted") {
+  if (!await markOverdueAndNudge(quoteId)) return "contacted";
+  if (await wait(minutes * 3) === "contacted") {
     await recordContacted(quoteId);
-    await settle();
-    return { quoteId, outcome: "contacted-late" };
+    return "contacted-late";
   }
   await closeAsStale(quoteId);
-  await settle();
-  return { quoteId, outcome: "stale" };
+  return "stale";
 }
 
 /**
@@ -82,320 +52,6 @@ async function instantEstimate(quoteId: string) {
   // One rendering per photo, drawn in parallel. A rendering that fails, even
   // after its retry (an unreadable photo, a Blob write error), is recorded as
   // skipped; it never holds up the priced estimate.
-  // Slide 3 · Step 3: Generate concepts after saving the price.
   await Promise.all(scoped.renderPhotoIds.map((photoId, i) => drawConcept(quoteId, photoId, i).catch(() => recordRenderFailed(quoteId, i))));
   await sendEstimate(quoteId);
-}
-
-async function recordStart(quoteId: string) {
-  "use step";
-  const { quoteWithTenant, logEventOnce } = await import("@/lib/leads");
-  const { isDemoQuoteTenant } = await import("@/lib/contact");
-  // Slide 3 · Step 3: Load the saved lead and its business settings.
-  const q = await quoteWithTenant(quoteId);
-  if (!q) throw new FatalError(`Quote ${quoteId} not found`);
-  // Slide 3 · Step 3: Record that the workflow started.
-  await logEventOnce(quoteId, "workflow_started");
-  return {
-    followUpMinutes: Math.max(1, Number(q.t.follow_up_minutes) || 1440),
-    wantsEstimate: q.t.instant_estimates !== false && q.estimate_status !== "sent",
-    needsFollowUp: !isDemoQuoteTenant(q.tenant_id) || Boolean(q.phone || q.email),
-  };
-}
-
-async function notifyOwnerStep(quoteId: string) {
-  "use step";
-  const { quoteWithTenant, logEvent } = await import("@/lib/leads");
-  const { notifyOwner } = await import("@/lib/notify");
-  const { isDemoQuoteTenant } = await import("@/lib/contact");
-  const q = await quoteWithTenant(quoteId);
-  if (!q) throw new FatalError(`Quote ${quoteId} not found`);
-  const visitor = q.name || "Demo visitor";
-  const demo = isDemoQuoteTenant(q.tenant_id);
-  const via = await notifyOwner({
-    tenantId: q.tenant_id,
-    quoteId,
-    kind: "new_quote",
-    // Public demo: owner notices stay in the in-app inbox, never a real mailbox.
-    to: null,
-    subject: `New lead: ${visitor}${q.service ? `, ${q.service}` : ""}`,
-    body: [
-      `${visitor} asked for a quote${q.service ? ` (${q.service})` : ""}.`,
-      q.phone ? `Phone: ${q.phone}` : null,
-      q.email ? `Email: ${q.email}` : null,
-      q.address ? `Address: ${q.address}` : null,
-      q.message ? `\n"${q.message}"` : null,
-      demo ? "\nDemo request. No outbound email is sent." : q.t.instant_estimates !== false ? `\nAn estimate with ${/landscap|lawn|garden|yard/i.test(q.t.trade) ? "concept renderings" : "a first read of the photos"} is being prepared and will be sent to them automatically.` : null,
-      demo ? null : `\nCall them back within ${q.t.follow_up_minutes} minutes, then mark it contacted in the dashboard.`,
-    ]
-      .filter(Boolean)
-      .join("\n"),
-  });
-  if (via !== "duplicate") await logEvent(quoteId, "owner_notified", via === "email" ? "by email and in-app inbox" : "in-app inbox");
-}
-
-async function scopeFromPhotos(quoteId: string) {
-  "use step";
-  const { quoteWithTenant, logEventOnce } = await import("@/lib/leads");
-  const { query } = await import("@/lib/db");
-  const { costSheetFor } = await import("@/lib/estimate/cost-sheet");
-  const { readAndScope } = await import("@/lib/estimate/ai");
-  const { loadMediaBytes } = await import("@/lib/estimate/media");
-  const { tradeProfile } = await import("@/lib/trades");
-
-  const q = await quoteWithTenant(quoteId);
-  if (!q) throw new FatalError(`Quote ${quoteId} not found`);
-  await query("update quote_requests set estimate_status = 'working' where id = $1 and estimate_status = 'none'", [quoteId]);
-  await logEventOnce(quoteId, "estimate_reading");
-
-  const sheet = await costSheetFor(q.t);
-  const profile = tradeProfile(sheet.treatment);
-  const media = await query<{ id: string }>("select id from media where quote_id = $1 and kind = 'photo' order by sort, created_at limit 3", [quoteId]);
-
-  // WALKTHROUGH (concierge path): the design saved by POST /api/quote short-circuits the model entirely.
-  // Quote from the designer concierge: the design the customer built IS the scope.
-  // Use the concierge's own scope and sheet (one pricing source: priceScope), so the
-  // range and line items match what the concierge showed. No model picks SKUs.
-  const { parseDesign, conciergeDraft, conciergeService, conciergeSheetSnapshot } = await import("@/lib/concierge/design");
-  const design = parseDesign(typeof q.concierge_design === "string" ? JSON.parse(q.concierge_design) : q.concierge_design);
-  if (design) {
-    const { splitQuoteServices } = await import("@/lib/quote-services");
-    const services = splitQuoteServices(q.service);
-    const designService = conciergeService(services);
-    const extras = services.filter((service) => service !== designService);
-    const draft = conciergeDraft(design);
-    if (extras.length) {
-      draft.summary += " This estimate covers the concierge design only. The crew will review the other requested services separately.";
-    }
-    await query(
-      `insert into estimates (quote_id, tenant_id, draft, source, model, ms, sheet) values ($1,$2,$3,'design',null,0,$4)
-       on conflict (quote_id) do update set draft = excluded.draft, source = excluded.source, model = excluded.model, ms = excluded.ms, sheet = excluded.sheet, updated_at = now()`,
-      [quoteId, q.t.id, JSON.stringify(draft), JSON.stringify(conciergeSheetSnapshot())],
-    );
-    await logEventOnce(quoteId, "estimate_scoped", `Built from the concierge design · ${draft.scope.length} line items`);
-    return { renderPhotoIds: profile.visual ? media.slice(0, 2).map((m) => m.id) : [] };
-  }
-
-  const photos = (await Promise.all(media.map((m) => loadMediaBytes(m.id)))).filter((p) => p !== null);
-
-  // Slide 3 · Step 3: For photo or note intake, ask AI Gateway to scope the job.
-  const r = await readAndScope({
-    photos, service: q.service, message: q.message,
-    business: displayBusinessName(q.t.business_name),
-    profile, sheet: sheet.items, ctx: { orgId: q.t.org_id, tenantId: q.t.id },
-  });
-  // Snapshot the sheet the scope was built from. Pricing reads this snapshot,
-  // so an owner editing the cost sheet mid-run can't drop scoped lines.
-  const snapshot = { items: sheet.items, laborRate: sheet.laborRate, markupPct: sheet.markupPct, supplier: sheet.supplier };
-  await query(
-    `insert into estimates (quote_id, tenant_id, draft, source, model, ms, sheet) values ($1,$2,$3,$4,$5,$6,$7)
-     on conflict (quote_id) do update set draft = excluded.draft, source = excluded.source, model = excluded.model, ms = excluded.ms, sheet = excluded.sheet, updated_at = now()`,
-    [quoteId, q.t.id, JSON.stringify(r.draft), r.source, r.model, r.ms, JSON.stringify(snapshot)],
-  );
-  await logEventOnce(
-    quoteId, "estimate_scoped",
-    r.source === "ai"
-      ? `${r.draft.scope.length} line items from ${photos.length} photo${photos.length === 1 ? "" : "s"} · ${r.model} via AI Gateway`
-      : `Standard scope (template). ${r.reason ?? ""}`.trim(),
-  );
-  // Step results are recorded, so return ids, not image bytes.
-  return { renderPhotoIds: profile.visual ? media.slice(0, 2).map((m) => m.id) : [] };
-}
-
-async function drawConcept(quoteId: string, photoId: string, index: number) {
-  "use step";
-  const { quoteWithTenant, logEvent } = await import("@/lib/leads");
-  const { one, query } = await import("@/lib/db");
-  const { renderConcept, gatewayAvailable } = await import("@/lib/estimate/ai");
-  const { loadMediaBytes, saveMedia } = await import("@/lib/estimate/media");
-  const { sampleAfterFor } = await import("@/lib/estimate/samples");
-  const { isImageModel } = await import("@/lib/estimate/image-models");
-
-  const q = await quoteWithTenant(quoteId);
-  if (!q) throw new FatalError(`Quote ${quoteId} not found`);
-  const imageModel = isImageModel(q.requested_image_model) ? q.requested_image_model : undefined;
-  const renderId = `r_${quoteId}_${index}`; // stable: a retried step overwrites, never duplicates
-  if (await one("select 1 from media where id = $1", [renderId])) return;
-
-  const est = await one<{ draft: { renderPrompt?: string; concept?: { title: string } } | string | null; source: string }>(
-    "select draft, source from estimates where quote_id = $1", [quoteId]);
-  const draft = typeof est?.draft === "string" ? JSON.parse(est.draft) : est?.draft;
-  const src = await one<{ label: string | null }>("select label from media where id = $1", [photoId]);
-
-  // Quote built from a concierge design: draw that exact design on the visitor's own photo. This is
-  // the same call (same photo bytes, same design, same cache key) the concierge preview makes, so the
-  // estimate shows the picture the visitor already saw. If it can't be drawn, nothing is faked.
-  const { parseDesign } = await import("@/lib/concierge/design");
-  const design = est?.source === "design" ? parseDesign(typeof q.concierge_design === "string" ? JSON.parse(q.concierge_design) : q.concierge_design) : null;
-  if (design) {
-    const { renderDesignOnPhoto } = await import("@/lib/estimate/design-render");
-    const original = await loadMediaBytes(photoId).catch(() => null);
-    if (!original) {
-      await logEvent(quoteId, "render_skipped", "Photo could not be read");
-      return;
-    }
-    const r = await renderDesignOnPhoto({ photo: original, design, tenantId: q.t.id, orgId: q.t.org_id, imageModel });
-    if (r.status === "unavailable") {
-      await logEvent(quoteId, "render_skipped", r.reason);
-      return;
-    }
-    // Attach the cached rendering to this quote. Same URL, so the preview and the estimate match.
-    await query(
-      `insert into media (id, tenant_id, quote_id, kind, url, content_type, label, sort) values ($1,$2,$3,'render',$4,$5,$6,$7) on conflict (id) do nothing`,
-      [renderId, q.t.id, quoteId, r.url, r.contentType, draft?.concept?.title ?? "Concept rendering", index],
-    );
-    await query("update estimates set render_model = $2, updated_at = now() where quote_id = $1", [quoteId, r.model]);
-    await logEvent(quoteId, "render_done", `View ${index + 1} · ${r.model} via AI Gateway${r.cached ? " (same drawing as the design preview)" : ""}`);
-    return;
-  }
-
-  // No image model available: sample photos have a pre-drawn concept so the
-  // demo still shows the full experience, labeled as a sample.
-  const prompt = (draft?.renderPrompt as string | undefined)?.trim();
-  if (!gatewayAvailable() || !prompt) {
-    const sample = imageModel ? null : sampleAfterFor(src?.label);
-    if (sample) {
-      await query(
-        `insert into media (id, tenant_id, quote_id, kind, url, content_type, label, sort) values ($1,$2,$3,'render',$4,'image/jpeg',$5,$6) on conflict (id) do nothing`,
-        [renderId, q.t.id, quoteId, sample, "Concept rendering", index],
-      );
-      await logEvent(quoteId, "render_done", "Concept rendering (pre-drawn)");
-    } else {
-      await logEvent(quoteId, "render_skipped", prompt ? "Image model not configured" : "No rendering for this scope");
-    }
-    return;
-  }
-
-  const photo = await loadMediaBytes(photoId);
-  if (!photo) {
-    await logEvent(quoteId, "render_skipped", "Photo could not be read");
-    return;
-  }
-  const r = await renderConcept({ photo, prompt, imageModel, ctx: { orgId: q.t.org_id, tenantId: q.t.id } });
-  if ("error" in r) {
-    await logEvent(quoteId, "render_skipped", r.error);
-    return;
-  }
-  await saveMedia({ id: renderId, tenantId: q.t.id, quoteId, kind: "render", bytes: r.bytes, contentType: r.contentType, label: draft?.concept?.title ?? "Concept", sort: index });
-  await query("update estimates set render_model = $2, updated_at = now() where quote_id = $1", [quoteId, r.model]);
-  await logEvent(quoteId, "render_done", `View ${index + 1} · ${r.model} via AI Gateway`);
-}
-drawConcept.maxRetries = 1;
-
-async function priceFromCostSheet(quoteId: string) {
-  "use step";
-  const { quoteWithTenant, logEventOnce } = await import("@/lib/leads");
-  const { one, query } = await import("@/lib/db");
-  const { costSheetFor } = await import("@/lib/estimate/cost-sheet");
-  const { priceScope } = await import("@/lib/estimate/pricing");
-
-  const q = await quoteWithTenant(quoteId);
-  if (!q) throw new FatalError(`Quote ${quoteId} not found`);
-  type Snapshot = Awaited<ReturnType<typeof costSheetFor>>;
-  const est = await one<{ draft: { scope: { sku: string; qty: number; why?: string }[] } | string | null; sheet: Snapshot | string | null }>(
-    "select draft, sheet from estimates where quote_id = $1", [quoteId]);
-  const draft = typeof est?.draft === "string" ? JSON.parse(est.draft) : est?.draft;
-  if (!draft) throw new FatalError(`No scope for ${quoteId}`);
-  // Price from the snapshot the scope was built from (fall back to the live sheet for older rows).
-  const sheet: Snapshot = (typeof est?.sheet === "string" ? JSON.parse(est.sheet) : est?.sheet) ?? (await costSheetFor(q.t));
-  // Every dollar comes from the owner's sheet. The model only chose SKUs and quantities.
-  // Slide 3 · Step 3: Calculate the price from the scope and the saved cost sheet.
-  const pricing = priceScope(draft.scope, sheet.items, sheet);
-  // Never send a $0 estimate: with nothing priceable, fail the estimate and let the owner call.
-  if (pricing.lines.length === 0 || pricing.subtotal <= 0) throw new FatalError(`Nothing priceable for ${quoteId}`);
-  await query("update estimates set pricing = $2, updated_at = now() where quote_id = $1", [quoteId, JSON.stringify(pricing)]);
-  await logEventOnce(quoteId, "estimate_priced", `${pricing.lines.length} lines · ${sheet.supplier} · $${Math.round(pricing.low).toLocaleString("en-US")} to $${Math.round(pricing.high).toLocaleString("en-US")}`);
-}
-
-async function sendEstimate(quoteId: string) {
-  "use step";
-  const { quoteWithTenant, logEvent } = await import("@/lib/leads");
-  const { query } = await import("@/lib/db");
-  const { notifyOwner } = await import("@/lib/notify");
-  const { siteUrl } = await import("@/lib/hosts");
-  const { estimateEmailRecipient } = await import("@/lib/contact");
-
-  const q = await quoteWithTenant(quoteId);
-  if (!q) throw new FatalError(`Quote ${quoteId} not found`);
-  const base = siteUrl(q.t.slug).replace(/\/s\/[^/]+$/, "");
-  const link = `${base.startsWith("http") ? base : ""}/e/${q.token}`;
-  // The outbox row is unique per (quote, kind): a retried step cannot send a second estimate.
-  const via = await notifyOwner({
-    tenantId: q.tenant_id,
-    quoteId,
-    kind: "estimate",
-    to: estimateEmailRecipient(q.tenant_id, q.email),
-    subject: `Your estimate from ${displayBusinessName(q.t.business_name)}`,
-    body: `Hi ${q.name.split(" ")[0] || "there"},\n\nThanks for your request. Your estimate is ready, with every line priced:\n${link}\n\nIt's a first estimate from what you sent. We'll confirm the final price when we see the job in person.`,
-  });
-  const rows = await query<{ created_at: string; estimate_sent_at: string }>(
-    "update quote_requests set estimate_status = 'sent', estimate_sent_at = coalesce(estimate_sent_at, now()) where id = $1 returning created_at, estimate_sent_at",
-    [quoteId],
-  );
-  if (via === "duplicate") return;
-  const ms = rows[0] ? new Date(rows[0].estimate_sent_at).getTime() - new Date(rows[0].created_at).getTime() : 0;
-  const s = Math.max(1, Math.round(ms / 1000));
-  await logEvent(quoteId, "estimate_sent", `${s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`} after the request · ${via === "email" ? "by email" : "estimate page (link shown on screen)"}`);
-}
-
-async function recordRenderFailed(quoteId: string, index: number) {
-  "use step";
-  const { logEvent } = await import("@/lib/leads");
-  await logEvent(quoteId, "render_skipped", `View ${index + 1} could not be drawn`);
-}
-
-async function markEstimateFailed(quoteId: string) {
-  "use step";
-  const { logEventOnce } = await import("@/lib/leads");
-  const { query } = await import("@/lib/db");
-  const rows = await query("update quote_requests set estimate_status = 'failed' where id = $1 and estimate_status <> 'sent' returning id", [quoteId]);
-  if (rows.length) await logEventOnce(quoteId, "estimate_failed", "The owner will call with an estimate");
-}
-
-async function recordWaiting(quoteId: string, minutes: number) {
-  "use step";
-  const { logEventOnce } = await import("@/lib/leads");
-  await logEventOnce(quoteId, "waiting", `Up to ${minutes} min`);
-}
-
-async function recordContacted(quoteId: string) {
-  "use step";
-  const { logEvent } = await import("@/lib/leads");
-  const { query } = await import("@/lib/db");
-  const rows = await query(
-    "update quote_requests set status = 'contacted', contacted_at = coalesce(contacted_at, now()) where id = $1 and status <> 'contacted' returning id",
-    [quoteId],
-  );
-  if (rows.length) await logEvent(quoteId, "contacted");
-}
-
-/** Returns false if the owner already marked it contacted. */
-async function markOverdueAndNudge(quoteId: string) {
-  "use step";
-  const { quoteWithTenant, logEvent } = await import("@/lib/leads");
-  const { notifyOwner } = await import("@/lib/notify");
-  const { query } = await import("@/lib/db");
-  const q = await quoteWithTenant(quoteId);
-  if (!q) throw new FatalError(`Quote ${quoteId} not found`);
-  if (q.status === "contacted") return false;
-  const changed = await query("update quote_requests set status = 'overdue' where id = $1 and status = 'new' returning id", [quoteId]);
-  if (changed.length) await logEvent(quoteId, "overdue");
-  const via = await notifyOwner({
-    tenantId: q.tenant_id,
-    quoteId,
-    kind: "overdue_nudge",
-    to: null,
-    subject: `Reminder: ${q.name} is still waiting for a call`,
-    body: `${q.name} (${q.phone}) asked for a quote and hasn't been called yet. Call them back, then mark it contacted in the dashboard.`,
-  });
-  if (via !== "duplicate") await logEvent(quoteId, "overdue_nudge");
-  return true;
-}
-
-async function closeAsStale(quoteId: string) {
-  "use step";
-  const { logEvent } = await import("@/lib/leads");
-  const { query } = await import("@/lib/db");
-  const rows = await query("update quote_requests set status = 'stale' where id = $1 and status <> 'contacted' returning id", [quoteId]);
-  if (rows.length) await logEvent(quoteId, "stale");
 }

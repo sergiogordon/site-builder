@@ -2,7 +2,7 @@ import { query, transaction, newId } from "./db";
 
 /**
  * Site version writes. Each is ONE statement, so it commits atomically: readers
- * (the live site, the dashboard) never see the live version archived without its
+ * (the live site) never see the live version archived without its
  * replacement already published.
  */
 

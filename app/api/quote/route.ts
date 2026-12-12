@@ -33,7 +33,7 @@ const QuoteSchema = z.object({
  * Public quote endpoint for every tenant site.
  * Defense in layers: Firewall rate limit (per IP, on this path) -> BotID -> honeypot -> schema.
  * Then: save the lead first, attach its photos, and only then start the durable
- * workflow. If the workflow can't start, the lead is still in the dashboard.
+ * workflow. If the workflow can't start, the lead is still saved.
  */
 export async function POST(req: Request) {
   // The form sends well under 4 KB of JSON; refuse anything large before parsing it.

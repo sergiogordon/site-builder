@@ -75,13 +75,11 @@ export async function submitQuote(q: QuoteInput): Promise<QuoteResult> {
   // A repeat of the same submission (double-click, retry, back button) carries the same key
   // and gets the first quote back: no second quote, photo attach, workflow run or lead.
   const token = newEstimateToken();
-  // Slide 3 · Step 2: Save the lead and its estimate token before starting the workflow.
   const saved = await createQuoteOnce({
     tenantId: tenant.id, name: contact.name, phone: contact.phone, email: contact.email || null, service, message: q.message || null,
     token, address: contact.address || null, design, imageModel: q.imageModel, idempotencyKey: q.idempotencyKey,
   });
   const id = saved.id;
-  // Slide 3 · Step 2: Build the browser response with the saved lead ID and estimate token.
   const reply: QuoteResult = { ok: true, id, token: saved.token, ...(saved.created ? {} : { duplicate: true as const }) };
   // A repeat of a finished submission changes nothing. A repeat of an unfinished one (the first
   // request hit an error after saving the quote, or is still running) falls through: every step
@@ -126,16 +124,14 @@ export async function submitQuote(q: QuoteInput): Promise<QuoteResult> {
   // (estimate, notification), so a failure there must never lose the lead.
   if (await claimWorkflowStart(id)) {
     try {
-      // Slide 3 · Step 2: Start the follow-up workflow with the saved lead ID.
       const run = await start(quoteFollowUp, [id]);
       await query("update quote_requests set workflow_run_id = $1 where id = $2", [run.runId, id]);
     } catch (err) {
-      // The lead is already saved; the dashboard shows it and the owner can still act.
+      // The lead is already saved; the owner can still act.
       // Mark the estimate failed so the customer's page stops waiting and says the owner will call.
       await query("update quote_requests set estimate_status = 'failed' where id = $1", [id]);
       await logEvent(id, "workflow_start_failed", err instanceof Error ? err.message.slice(0, 160) : undefined);
     }
   }
-  // Slide 3 · Step 2: Return the estimate token so the browser can open the estimate page.
   return reply;
 }

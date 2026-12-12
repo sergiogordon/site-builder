@@ -5,10 +5,9 @@ import { resolveTenant } from "@/lib/routing";
 /**
  * Multi-tenant routing (Next.js 16 proxy, run by Vercel as Routing Middleware).
  * 1. Strip any inbound x-tenant-* headers so nobody can spoof a tenant.
- * 2. Classify the host: root, app (dashboard), tenant subdomain or custom domain.
+ * 2. Classify the host: root, app, tenant subdomain or custom domain.
  * 3. Tenant hosts rewrite to /s/<tenantId>/...; unknown hosts rewrite to /not-found.
- * Routing only identifies a tenant. Authorization happens in the dashboard,
- * from the signed-in organization, never from these headers.
+ * Routing only identifies a tenant. Never trust these headers for authorization.
  */
 export async function proxy(request: NextRequest) {
   const url = request.nextUrl;
@@ -20,7 +19,6 @@ export async function proxy(request: NextRequest) {
   const info = classifyHost(request.headers.get("host"));
 
   if (info.kind === "app") {
-    if (url.pathname === "/") return NextResponse.redirect(new URL("/dashboard", url));
     return NextResponse.next({ request: { headers } });
   }
 
@@ -29,7 +27,7 @@ export async function proxy(request: NextRequest) {
   }
 
   // Tenant subdomain or custom domain
-  if (url.pathname.startsWith("/dashboard") || url.pathname.startsWith("/sign-in") || url.pathname.startsWith("/preview") || url.pathname.startsWith("/api/admin")) {
+  if (url.pathname.startsWith("/api/admin")) {
     return NextResponse.rewrite(new URL("/not-found", url), { request: { headers } });
   }
   // The customer's estimate page lives at /e/<token> on every host.

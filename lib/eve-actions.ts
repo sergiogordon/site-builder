@@ -65,7 +65,9 @@ export const eveSessionKeyPrefix = (session: string) => `eve_${hash(["session", 
  * One chat + the same design, photos and note = the same quote (a repeat returns it).
  * Change any of them and it is a new estimate. Fits parseIdempotencyKey (16-64 URL-safe chars).
  */
-export function eveQuoteKey(session: string, submission: { design: unknown; photoIds: readonly string[]; note?: string }) {
+export function eveQuoteKey(session: string, submission: { design: unknown; photoIds: readonly string[]; note?: string; contact?: Record<string, string | undefined> }) {
   const note = (submission.note ?? "").replace(/\s+/g, " ").trim().toLowerCase();
-  return eveSessionKeyPrefix(session) + hash([submission.design, submission.photoIds, note]).slice(0, 32);
+  // Contact details only change the key when given, so a repeat with the same details still returns the same quote.
+  const contact = Object.entries(submission.contact ?? {}).filter(([, v]) => v).sort(([a], [b]) => a.localeCompare(b));
+  return eveSessionKeyPrefix(session) + hash(contact.length ? [submission.design, submission.photoIds, note, contact] : [submission.design, submission.photoIds, note]).slice(0, 32);
 }

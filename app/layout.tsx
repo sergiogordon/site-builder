@@ -8,7 +8,7 @@ import "./fieldwork.css";
 export const metadata: Metadata = {
   title: { default: "CrewLanding · Sites and estimates for local businesses", template: "%s" },
   description:
-    "Business websites, photo estimates and a shared workspace for customer follow-up.",
+    "Business websites, photo estimates and AI yard designs for customer follow-up.",
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#193c32" };

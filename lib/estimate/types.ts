@@ -64,7 +64,7 @@ export type EstimatePreview = {
 /** `index` is the position among this lead's photos; a rendering carries the index of the photo it was drawn from. */
 export type MediaItem = { id: string; kind: "photo" | "render"; url: string; label: string | null; index: number };
 
-/** Everything the customer estimate page and the dashboard need, in one shape. */
+/** Everything the customer estimate page needs, in one shape. */
 export type EstimateView = {
   quoteId: string;
   revisionsEnabled?: boolean;

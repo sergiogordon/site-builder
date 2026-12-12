@@ -17,8 +17,6 @@ import { prepareImage, videoFrames } from "@/lib/client/images";
 import { contactErrors, isDemoQuoteTenant } from "@/lib/contact";
 import { formatQuoteServices, orderedQuoteServices, toggleQuoteService } from "@/lib/quote-services";
 import { PLANNER_BRIEF_MAX } from "@/lib/planner-brief";
-import { ImageModelPicker } from "@/components/estimate/image-model-picker";
-import { hasImageModelPicker, type ImageModel } from "@/lib/estimate/image-models";
 import { PlannerConcierge } from "./planner-concierge";
 import { quoteProfile, quoteService, type QuoteTreatment } from "./quote-content";
 
@@ -82,7 +80,6 @@ export function QuoteIntake(p: IntakeProps) {
   const [chatVisited, setChatVisited] = useState(false);
   const [chatBlocked, setChatBlocked] = useState(false);
   const [designBrief, setDesignBrief] = useState("");
-  const [imageModel, setImageModel] = useState<ImageModel>();
   const [shots, setShots] = useState<Shot[]>([]);
   const [showExamples, setShowExamples] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -103,7 +100,6 @@ export function QuoteIntake(p: IntakeProps) {
   const focusNext = useRef(false);
   const id = useId();
   const ready = shots.filter((s) => s.status === "ready");
-  const canChooseImageModel = multiple && hasImageModelPicker(p.tenantId) && ready.length > 0;
   const currentExample = ready.find((shot) => shot.sample)?.sample;
   const uploading = shots.some((s) => s.status === "uploading") || busy;
 
@@ -153,7 +149,6 @@ export function QuoteIntake(p: IntakeProps) {
       fd.set("label", label);
       if (sample) fd.set("sample", sample);
       // Plain fetch so BotID can attach its proof to the request.
-      // Slide 3 · Step 1 (browser): Upload the photo and keep the returned media ID.
       const res = await fetch("/api/quote/upload", { method: "POST", body: fd });
       if (!res.ok) throw new Error(message(res.status));
       const data = (await res.json()) as { id: string };
@@ -270,7 +265,6 @@ export function QuoteIntake(p: IntakeProps) {
       email: details.email.trim(),
       address: details.address.trim(),
       mediaIds: ready.map((s) => s.id),
-      ...(canChooseImageModel && imageModel ? { imageModel } : {}),
     };
     // Same content as a submission already made in this tab: reuse its key, and if it was
     // accepted, go straight to its estimate instead of sending again.
@@ -282,7 +276,6 @@ export function QuoteIntake(p: IntakeProps) {
     }
     if (sent.token) { router.push(`/e/${sent.token}`); return; }
     try {
-      // Slide 3 · Step 1 (browser): Submit the quote details with the uploaded photo IDs.
       const res = await fetch("/api/quote", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Idempotency-Key": sent.key },
@@ -486,7 +479,6 @@ export function QuoteIntake(p: IntakeProps) {
         </CardContent>
 
         <CardFooter className="flex-col items-stretch gap-3 border-t bg-card px-5 py-4 sm:px-6">
-          {step === 2 && canChooseImageModel && <ImageModelPicker value={imageModel} onChange={setImageModel} disabled={sending} />}
           <div className="flex gap-2">
             {step > 0 && <Button type="button" variant="outline" size="lg" onClick={() => go(step - 1)} disabled={sending}><ArrowLeft aria-hidden /> Back</Button>}
             <Button type="submit" variant="brand" size="lg" className="flex-1" disabled={!canContinue || sending}>

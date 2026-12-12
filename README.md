@@ -4,24 +4,26 @@
 
 Built for the Vercel Solutions Architect take-home, inspired by a conversation with a landscaping owner in Godley, Texas who wanted to take on more jobs without spending more evenings writing estimates.
 
-**[Try the live landscaping demo](https://brazos-valley.crewlanding.sergiogordon.us/#quote)** · **[View the presentation deck](https://crewlanding.sergiogordon.us/deck)** · **[Browse the code running in the demo](https://github.com/sergiogordon/crewlanding/tree/3831a0007288c2baf7a9e7c31ecf1c6986a8b021)**
+**[Try the live landscaping demo](https://brazos-valley.crewlanding.sergiogordon.us/#eve)** · **[View the presentation deck](https://crewlanding.sergiogordon.us/deck)**
 
 ## Try the demo
 
-1. Open the **Brazos Valley Landscaping** demo. Follow **Services → Photos → Design**: pick one or more services, choose a traditional or modern example yard (or upload your own), and answer the designer’s questions or type your own idea. No personal photo or contact details are needed.
-2. Select **Generate my concept & estimate** to submit the quote. The workflow scopes the job and calculates the itemized estimate before rendering a concept. The estimate page polls for updates, showing the price range during rendering and line items with the before/after comparison once ready.
-3. Select **Revise this design**. Try “Add a low, light-gray stone border around the flower bed.” The edit starts from the selected rendering, and earlier versions stay available to compare. Revising a concept does not change the price.
-4. Select **Start new estimate** to try a different yard.
+1. Open **Design with Eve** and select a sample yard or upload a photo.
+2. Ask for “black mulch, roses and a low stone border.” Eve updates the scope and code calculates the price range. Ask to see the design on your photo.
+3. Change the design to recalculate the estimate. Use **Edit image** for a visual revision that leaves pricing alone.
+4. Ask for a quote and approve it. Open the estimate to see the priced lines and concept. The crew confirms the final scope on site.
+
+Prefer a form? The [guided planner](https://brazos-valley.crewlanding.sergiogordon.us/#quote) collects services, photos and a brief. Both paths use the [same submission service](lib/quote-submit.ts) and [workflow](workflows/quote-follow-up.ts). The planner remains available when Eve is offline.
 
 ## How it works
 
 | Layer | What it does |
 | --- | --- |
 | Next.js on Vercel | Serves the Brazos Valley storefront, quote form, and live estimate page where homeowners can compare and revise renderings. |
-| Vercel Eve | Guides the homeowner through design choices in the quote form and uses `update_project_brief` to keep an internal brief. The homeowner, not Eve, starts the estimate by submitting the form. The storefront's "Ask Eve" popup runs the whole flow in chat: Eve changes the design (code re-prices it), draws it on the homeowner's photo, and sends the quote once they approve. |
+| Vercel Eve | The design workspace uses three [tools](agent/tools) to update a design, render it and submit an approved quote. The guided planner only collects a brief. |
 | Vercel Workflow | Runs the estimate in durable steps so a homeowner can follow progress without keeping the form open. |
 | AI SDK and AI Gateway | Help scope work from photos and text and produce concept renderings. A deterministic pricing engine uses the crew’s cost sheet. |
-| Vercel Blob and Neon Postgres | Blob stores photos and renderings. Postgres holds leads, estimates, and revision history; CrewLanding’s Leads dashboard reads from Postgres. |
+| Vercel Blob and Neon Postgres | Blob stores photos and renderings. Postgres holds leads, estimates, and revision history. |
 | BotID | Helps protect the public quote form from automated submissions. |
 
 The assessment shows one crew. Edge Config supports storefront routing for additional crews; see the [architecture walkthrough](docs/WALKTHROUGH.md).
@@ -40,7 +42,7 @@ cp .env.example .env.local
 EVE_DISABLED=1 AI_FORCE_FALLBACK=1 pnpm dev
 ```
 
-Open [the local landscaping demo](http://localhost:3000/s/brazos-valley). The default local database is embedded PGlite. The command above uses labeled template fallbacks so you can explore without Gateway credentials. See [`.env.example`](.env.example) for live integrations. Run `pnpm typecheck`, `pnpm test`, and `node --test tests/*.test.mjs` for local checks. The linked demo snapshot is the commit recorded by Vercel for the public demo and deck.
+Open [the local landscaping demo](http://localhost:3000/s/brazos-valley). The default local database is embedded PGlite. The command above uses labeled template fallbacks so you can explore without Gateway credentials. See [`.env.example`](.env.example) for live integrations. Run `pnpm typecheck`, `pnpm test`, and `node --test tests/*.test.mjs` for local checks. With Eve disabled, use the guided planner. Live chat requires the configured agent and Gateway.
 
 ## Demo boundaries
 

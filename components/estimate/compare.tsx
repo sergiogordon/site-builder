@@ -6,9 +6,11 @@ import { cn } from "@/lib/utils";
 
 /** Drag to wipe between the customer's own photo and the redrawn concept. */
 export function Compare({
-  before, after, alt, beforeLabel = "Original photo", afterLabel = "Concept rendering", className, fit = "cover",
-}: { before: string; after: string; alt: string; beforeLabel?: string; afterLabel?: string; className?: string; fit?: "cover" | "contain" }) {
+  before, after, alt, beforeLabel = "Original photo", afterLabel = "Concept rendering", className, fit = "cover", adaptive = false,
+}: { before: string; after: string; alt: string; beforeLabel?: string; afterLabel?: string; className?: string; fit?: "cover" | "contain"; adaptive?: boolean }) {
   const [pos, setPos] = useState(38);
+  // With `adaptive`, the frame takes the photo's own shape (within limits) so nothing is letterboxed.
+  const [ratio, setRatio] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
   const imageClass = cn("absolute inset-0 size-full", fit === "contain" ? "object-contain" : "object-cover");
@@ -23,6 +25,7 @@ export function Compare({
     <div
       data-comparison
       ref={box}
+      style={adaptive && ratio ? { aspectRatio: ratio } : undefined}
       className={cn("relative aspect-[16/10] w-full touch-pan-y overflow-hidden rounded-xl bg-muted select-none focus-within:ring-2 focus-within:ring-ring sm:aspect-[16/9]", className)}
       onPointerDown={(e) => { dragging.current = true; e.currentTarget.setPointerCapture(e.pointerId); move(e.clientX); }}
       onPointerMove={(e) => dragging.current && move(e.clientX)}
@@ -30,7 +33,11 @@ export function Compare({
       onPointerCancel={() => (dragging.current = false)}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={after} alt={`${alt}: ${afterLabel}`} className={imageClass} draggable={false} />
+      <img src={after} alt={`${alt}: ${afterLabel}`} className={imageClass} draggable={false}
+        onLoad={adaptive ? (e) => {
+          const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+          if (w && h) setRatio(Math.min(1.8, Math.max(1, w / h)));
+        } : undefined} />
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={before} alt={`${alt}: ${beforeLabel}`} className={imageClass} style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }} draggable={false} />
       <span className="absolute top-3 left-3 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-medium tracking-wide text-white backdrop-blur">{beforeLabel}</span>
